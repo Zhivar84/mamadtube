@@ -1,0 +1,232 @@
+import { t, isEnglish } from "./i18n";
+import React, { useEffect, useState, lazy, Suspense } from "react";
+import { createRoot } from "react-dom/client";
+import {
+  Languages,
+  Moon,
+  Sun,
+  Eye,
+  EyeOff,
+  KeyRound,
+  UserRound,
+  LockKeyhole,
+  ArrowLeft,
+  Radio,
+  MessageCircleMore,
+  Headphones,
+  Folder,
+} from "lucide-react";
+import "@fontsource-variable/vazirmatn";
+
+import "./style.css";
+import { api } from "./api";
+
+const Hall = lazy(() => import("./Hall"));
+function Login({ onLogin, controls }) {
+  const [signup, setSignup] = useState(false);
+  const [show, setShow] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function submit(event) {
+    event.preventDefault();
+    if (busy) return;
+    setError("");
+    setBusy(true);
+    try {
+      const fields = Object.fromEntries(new FormData(event.currentTarget));
+      onLogin(await api(signup ? "join" : "login", fields));
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <main className="entrance">
+      <div className="brand" dir="ltr">
+        <img src="/mark.svg" alt="" />
+        <span>
+          Mamad<b>Tube</b>
+        </span>
+      </div>
+      {controls}
+      <div className="visual" aria-hidden="true">
+        <div className="orbit">
+          <img src="/play.webp" alt="" fetchPriority="high" />
+          <i>
+            <MessageCircleMore />
+          </i>
+          <i>
+            <Radio />
+          </i>
+          <i>
+            <Folder />
+          </i>
+          <i>
+            <Headphones />
+          </i>
+        </div>
+      </div>
+      <form className="gate" onSubmit={submit} autoComplete="on">
+        <header>
+          <h1>{signup ? t("ساخت حساب کاربری") : t("خوش برگشتی")}</h1>
+          <p>
+            {signup
+              ? t("برای عضویت در جمع دوستانت، کد دعوت رو وارد کن.")
+              : t("برای ورود به ممدتیوب، اطلاعات حسابت رو وارد کن.")}
+          </p>
+        </header>
+        {signup && (
+          <div>
+            <label htmlFor="code">{t("کد دعوت")}</label>
+            <div className="field">
+              <KeyRound />
+              <input
+                id="code"
+                name="invite"
+                placeholder={t("کد دعوت یک‌بارمصرف")}
+                required
+                autoComplete="off"
+                maxLength={100}
+                dir="auto"
+              />
+            </div>
+          </div>
+        )}
+        <div>
+          <label htmlFor="user">{t("نام کاربری")}</label>
+          <div className="field">
+            <UserRound />
+            <input
+              id="user"
+              name="name"
+              placeholder={t("نام کاربری خود را وارد کنید")}
+              autoComplete="username"
+              required
+              maxLength={28}
+              dir="auto"
+            />
+          </div>
+        </div>
+        <div>
+          <label htmlFor="pass">{t("رمز عبور")}</label>
+          <div className="field">
+            <LockKeyhole />
+            <input
+              id="pass"
+              type={show ? "text" : "password"}
+              name="password"
+              placeholder={
+                signup ? t("حداقل ۸ نویسه") : t("رمز عبور خود را وارد کنید")
+              }
+              autoComplete={signup ? "new-password" : "current-password"}
+              required
+              maxLength={128}
+              dir="auto"
+            />
+            <button
+              type="button"
+              className="eye"
+              aria-label={show ? t("پنهان کردن رمز") : t("نمایش رمز")}
+              onClick={() => setShow(!show)}
+            >
+              {show ? <EyeOff /> : <Eye />}
+            </button>
+          </div>
+        </div>
+        {error && <div role="alert">{error}</div>}
+        <button className="primary" disabled={busy}>
+          {busy
+            ? t("کمی صبر کن…")
+            : signup
+              ? t("ساخت حساب")
+              : t("ورود به ممدتیوب")}
+          <ArrowLeft />
+        </button>
+        <div className="switch">
+          {signup ? t("حساب کاربری داری؟") : t("کد دعوت داری؟")}{" "}
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => {
+              setShow(false);
+              setError("");
+              setSignup(!signup);
+            }}
+          >
+            {signup ? t("وارد شو") : t("ثبت‌نام کن")}
+          </button>
+        </div>
+      </form>
+    </main>
+  );
+}
+function applyPrefs(lang, theme) {
+  const root = document.documentElement;
+  root.lang = lang;
+  root.dir = lang === "en" ? "ltr" : "rtl";
+  root.dataset.theme = theme;
+  document.title = lang === "en" ? "MamadTube" : "ممدتیوب | MamadTube";
+  document.querySelector("meta[name=theme-color]").content =
+    theme === "dark" ? "#0c0b10" : "#fafafa";
+}
+const initialLang = localStorage.getItem("mt-lang") === "en" ? "en" : "fa";
+const initialTheme =
+  localStorage.getItem("mt-theme") === "light" ? "light" : "dark";
+applyPrefs(initialLang, initialTheme);
+function App() {
+  const [lang, setLang] = useState(initialLang);
+  const [theme, setTheme] = useState(initialTheme);
+  const dark = theme === "dark";
+  function update(l, h) {
+    applyPrefs(l, h);
+    setLang(l);
+    setTheme(h);
+    localStorage.setItem("mt-lang", l);
+    localStorage.setItem("mt-theme", h);
+  }
+  const controls = (
+    <div className="prefs" dir="ltr">
+      <button
+        className="language"
+        lang={lang === "fa" ? "en" : "fa"}
+        onClick={() => update(lang === "en" ? "fa" : "en", theme)}
+      >
+        <Languages />
+        {lang === "en" ? "فارسی" : "English"}
+      </button>
+      <button
+        className="theme"
+        aria-label={
+          isEnglish()
+            ? dark
+              ? "Light mode"
+              : "Dark mode"
+            : dark
+              ? "حالت روشن"
+              : "حالت تیره"
+        }
+        onClick={() => update(lang, dark ? "light" : "dark")}
+      >
+        {dark ? <Sun /> : <Moon />}
+      </button>
+    </div>
+  );
+  const [user, setUser] = useState(undefined);
+  useEffect(() => {
+    const reset = () => setUser(null);
+    window.addEventListener("signedout", reset);
+    api("me")
+      .then((data) => setUser(data?.name ? data : null))
+      .catch(reset);
+    return () => window.removeEventListener("signedout", reset);
+  }, []);
+  if (user === undefined) return null;
+  if (!user) return <Login controls={controls} onLogin={setUser} />;
+  return (
+    <Suspense fallback={<div className="waiting">{t("در حال ورود…")}</div>}>
+      <Hall controls={controls} user={user} onLogout={() => setUser(null)} />
+    </Suspense>
+  );
+}
+createRoot(document.getElementById("root")).render(<App />);
