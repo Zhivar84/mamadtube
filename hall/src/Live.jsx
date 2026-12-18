@@ -15,11 +15,10 @@ import {
   ScreenShare,
   ScreenShareOff,
   PhoneOff,
-  Radio,
-  Headphones,
   Volume2,
 } from "lucide-react";
 import { api } from "./api";
+import { SectionArt } from "./SectionArt";
 
 function Media({ track, local }) {
   const element = useRef(null);
@@ -175,7 +174,7 @@ export default function Live({ kind, onMode, mode }) {
     <div className="live">
       {!room ? (
         <div className="empty">
-          {voice ? <Headphones /> : <Radio />}
+          <SectionArt kind={kind} />
           <h2>{voice ? t("اتاق صدا") : t("پخش زنده")}</h2>
           <p>
             {voice

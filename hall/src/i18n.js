@@ -1,4 +1,31 @@
 const english = {
+  خانه: "Home",
+  "سلام،": "Hello,",
+  آنلاین: "online",
+  "اعضای آنلاین": "Online members",
+  "حساب کاربری": "Account",
+  مدیر: "Admin",
+  عضو: "Member",
+  "تغییر رمز": "Change password",
+  "رمز فعلی": "Current password",
+  "رمز جدید": "New password",
+  "ثبت رمز جدید": "Save password",
+  "رمز عوض شد و نشست‌های دیگر بسته شدند.":
+    "Password changed. Your other sessions have been signed out.",
+  "رمز جدید باید با رمز فعلی فرق داشته باشد.": "Choose a different password.",
+  "رمز فعلی درست نیست.": "Incorrect current password.",
+  "برای راه‌اندازی، نام کاربری admin را وارد کن.":
+    "Use the username admin to set up your site.",
+  "کد دعوت بساز": "Create invite",
+  "این کد فقط یک بار و تا ۲۴ ساعت قابل استفاده است.":
+    "This code works once and expires in 24 hours.",
+  "رمز فعلی را وارد کن": "Enter your current password",
+  "در حال اتصال": "Connecting",
+  "ناوبری اصلی": "Main navigation",
+  برگشت: "Back",
+  "رفتن به خانه": "Go home",
+  "کد جدید بساز": "Create another code",
+
   گفت‌وگو: "Chat",
   "اولین پیام رو برای جمع بفرست.": "Start the conversation with your friends.",
   "پیام بنویس…": "Write a message…",

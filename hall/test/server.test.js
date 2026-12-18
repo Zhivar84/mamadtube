@@ -1,3 +1,4 @@
+import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, execFileSync } from "node:child_process";
@@ -50,15 +51,25 @@ test(
     const invite = execFileSync(process.execPath, ["invite.js"], { env })
       .toString()
       .trim();
-    const credentials = { name: "member", password: "test-password", invite };
+    const credentials = { name: "admin", password: "test-password", invite };
+    assert.equal(
+      (await request("join", { ...credentials, name: "friend" })).status,
+      400,
+    );
     const join = await request("join", credentials);
     assert.equal(join.status, 200);
+    assert.equal((await join.json()).isAdmin, 1);
     const cookie = join.headers.get("set-cookie").split(";")[0];
     assert.equal(
       (await request("join", { ...credentials, name: "other" })).status,
       400,
     );
     const code = (await (await request("invite", {}, cookie)).json()).code;
+    assert.equal(
+      (await request("join", { ...credentials, name: "ADMIN", invite: code }))
+        .status,
+      400,
+    );
     const second = await request("join", {
       ...credentials,
       name: "other",
@@ -122,8 +133,42 @@ test(
       if (mode === "voice")
         assert.deepEqual(video.canPublishSources, ["microphone"]);
     }
+    const old = (await request("login", credentials)).headers
+      .get("set-cookie")
+      .split(";")[0];
+    const change = {
+      current: credentials.password,
+      password: "test-password-updated",
+    };
+    assert.equal(
+      (await request("password", { ...change, current: "incorrect" }, cookie))
+        .status,
+      400,
+    );
+    assert.equal((await request("password", change, cookie)).status, 200);
+    assert.equal(await (await request("me", undefined, old)).json(), null);
+    assert.equal((await request("login", credentials)).status, 401);
+    credentials.password = change.password;
     await request("logout", {}, cookie);
     assert.equal(await (await request("me", undefined, cookie)).json(), null);
     assert.equal((await request("login", credentials)).status, 200);
+    // Simulate a pre-upgrade installation whose original owner chose a different username.
+    const fixture = new DatabaseSync(data + "/hall.db");
+    fixture.prepare("UPDATE users SET name='original' WHERE id=1").run();
+    const alias = await (await request("login", credentials)).json();
+    assert.equal(alias.name, "original");
+    assert.equal(alias.isAdmin, 1);
+    const original = await (
+      await request("login", { ...credentials, name: "original" })
+    ).json();
+    assert.equal(original.id, alias.id);
+    // An existing member named admin keeps their old credentials and never gains access to invitations.
+    fixture.prepare("UPDATE users SET name='admin' WHERE id=2").run();
+    fixture.close();
+    const legacyMember = await (
+      await request("login", { ...credentials, password: "test-password" })
+    ).json();
+    assert.equal(legacyMember.id, 2);
+    assert.equal(legacyMember.isAdmin, 0);
   },
 );

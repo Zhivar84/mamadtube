@@ -14,7 +14,13 @@ npm run invite
 npm start
 ```
 
-Open http://localhost:3000 and choose **Sign up**. The first member becomes the group administrator and can issue one-time invitations with the person-plus button. Each code lasts 24 hours. Claim the first account before issuing any more invitations. Run `npm run invite` to issue an invitation from the server. Keep codes private.
+Open http://localhost:3000 and choose **Sign up**. Use the one-time setup code printed by `npm run invite`, enter `admin` as the username and choose your own password (8–128 characters). Generating another code before setup invalidates the previous one. There is no shared default password. Keep the setup code private.
+
+On upgrades, the original owner keeps their profile, content and password. They can sign in as `admin` or with their original username. If another member already had the username `admin` before the upgrade, each person keeps their original sign-in and permissions.
+
+After signing in, use the account menu at the top to change your password or sign out. A password change ends all other sessions. Administrators can open **Invite friends → Create invite** or run `npm run invite` on the server. Codes are single-use and expire after 24 hours.
+
+The six home tiles and the floating navigation bar open the same sections. The online count shows distinct members with an active event connection. Multiple tabs count once. Select the count to see the list. The interface respects reduced motion preferences.
 
 The app defaults to Persian and dark mode. Language and theme preferences stay in each browser. The landing page asks for a username and password. A session lasts seven days. The group shares one chat, a feed, a video library, files, one voice room and one live room. All members can read all shared content and start broadcasts. There are no direct messages or separate group permissions.
 

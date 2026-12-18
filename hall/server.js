@@ -41,7 +41,7 @@ app.use(
       req.session = digest(cookie);
       req.user = db
         .prepare(
-          "SELECT users.id,name FROM sessions JOIN users ON uid=users.id WHERE token=? AND expires>?",
+          "SELECT users.id,name, users.id=1 AS isAdmin FROM sessions JOIN users ON uid=users.id WHERE token=? AND expires>?",
         )
         .get(req.session, Date.now());
     }
@@ -52,6 +52,9 @@ app.use(
 app.get("/api/me", (req, res) => res.json(req.user || null));
 
 const hash = promisify(scrypt);
+function derive(password, salt) {
+  return hash(password, salt, 64, { N: 32768, maxmem: 64 * 1024 * 1024 });
+}
 const attempts = new Map();
 setInterval(() => {
   const now = Date.now();
@@ -61,6 +64,16 @@ setInterval(() => {
     db.prepare("DELETE FROM " + table + " WHERE expires<?").run(now);
 }, 60000).unref();
 
+app.post(["/api/join", "/api/login", "/api/password"], (req, res, next) => {
+  const key = req.ip;
+  let record = attempts.get(key);
+  if (!record || record.end < Date.now()) {
+    record = { count: 0, end: Date.now() + 60000 };
+    attempts.set(key, record);
+  }
+  if (++record.count > 30) return bad(res, "یک دقیقه دیگر تلاش کن.", 429);
+  next();
+});
 app.post(["/api/join", "/api/login"], async (req, res) => {
   const signup = req.path === "/api/join";
   const { name: raw, password, invite } = req.body || {};
@@ -73,19 +86,16 @@ app.post(["/api/join", "/api/login"], async (req, res) => {
     password.length > 128
   )
     return bad(res, "رمز باید بین ۸ تا ۱۲۸ نویسه باشد.");
-  const key = req.ip;
-  let record = attempts.get(key);
-  if (!record || record.end < Date.now()) {
-    record = { count: 0, end: Date.now() + 60000 };
-    attempts.set(key, record);
-  }
-  if (++record.count > 30) return bad(res, "یک دقیقه دیگر تلاش کن.", 429);
-  const previous = db.prepare("SELECT * FROM users WHERE name=?").get(name);
+  // Preserve the owner's existing username on upgrades. Never redirect a
+  // legacy member whose account was already called admin to the owner.
+  const adminName = name.toLowerCase() === "admin";
+  const previous =
+    db.prepare("SELECT * FROM users WHERE name=?").get(name) ??
+    (adminName
+      ? db.prepare("SELECT * FROM users WHERE id=1").get()
+      : undefined);
   const salt = previous?.salt || token();
-  const derived = await hash(password, salt, 64, {
-    N: 32768,
-    maxmem: 64 * 1024 * 1024,
-  });
+  const derived = await derive(password, salt);
   let user;
   if (signup) {
     const code = digest(typeof invite === "string" ? invite.trim() : "");
@@ -99,21 +109,36 @@ app.post(["/api/join", "/api/login"], async (req, res) => {
         db.exec("ROLLBACK");
         return bad(res, "کد دعوت معتبر نیست یا منقضی شده.");
       }
+      const owner = db.prepare("SELECT id FROM users WHERE id=1").get();
+      if (!owner && !adminName) {
+        db.exec("ROLLBACK");
+        return bad(res, "برای راه‌اندازی، نام کاربری admin را وارد کن.");
+      }
+      if (owner && adminName) {
+        db.exec("ROLLBACK");
+        return bad(res, "این نام قبلاً انتخاب شده.");
+      }
       const result = db
         .prepare("INSERT OR IGNORE INTO users(name,salt,hash) VALUES(?,?,?)")
-        .run(name, salt, derived);
+        .run(adminName ? "admin" : name, salt, derived);
       if (!result.changes) {
         db.exec("ROLLBACK");
         return bad(res, "این نام قبلاً انتخاب شده.");
       }
-      user = { name, id: result.lastInsertRowid };
+      user = { name: adminName ? "admin" : name, id: result.lastInsertRowid };
       db.exec("COMMIT");
     } catch (error) {
       db.exec("ROLLBACK");
       throw error;
     }
   } else {
-    if (!previous || !timingSafeEqual(derived, previous.hash))
+    if (
+      !previous ||
+      !timingSafeEqual(derived, previous.hash) ||
+      !db
+        .prepare("SELECT 1 FROM users WHERE id=? AND salt=?")
+        .get(previous.id, salt)
+    )
       return bad(res, "نام کاربری یا رمز اشتباه است.", 401);
     user = { name: previous.name, id: previous.id };
   }
@@ -133,11 +158,50 @@ app.post(["/api/join", "/api/login"], async (req, res) => {
       process.env.SECURE_COOKIE === "1",
     maxAge,
   });
-  res.json(user);
+  res.json({ ...user, isAdmin: Number(user.id === 1) });
 });
 app.use("/api", (req, res, next) =>
   req.user ? next() : bad(res, "دوباره وارد شو.", 401),
 );
+app.post("/api/password", async (req, res) => {
+  const { current, password } = req.body || {};
+  if (
+    typeof password !== "string" ||
+    password.length < 8 ||
+    password.length > 128
+  )
+    return bad(res, "رمز باید بین ۸ تا ۱۲۸ نویسه باشد.");
+  if (typeof current !== "string" || current.length > 128 || !current)
+    return bad(res, "رمز فعلی درست نیست.");
+  const old = db
+    .prepare("SELECT salt,hash FROM users WHERE id=?")
+    .get(req.user.id);
+  if (!timingSafeEqual(old.hash, await derive(current, old.salt)))
+    return bad(res, "رمز فعلی درست نیست.");
+  if (password === current)
+    return bad(res, "رمز جدید باید با رمز فعلی فرق داشته باشد.");
+  const salt = token(),
+    value = await derive(password, salt);
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    const updated = db
+      .prepare("UPDATE users SET salt=?,hash=? WHERE id=? AND salt=?")
+      .run(salt, value, req.user.id, old.salt);
+    if (!updated.changes) {
+      db.exec("ROLLBACK");
+      return bad(res, "دوباره وارد شو.", 401);
+    }
+    db.prepare("DELETE FROM sessions WHERE uid=? AND token<>?").run(
+      req.user.id,
+      req.session,
+    );
+    db.exec("COMMIT");
+  } catch (e) {
+    db.exec("ROLLBACK");
+    throw e;
+  }
+  res.json({});
+});
 app.post("/api/logout", (req, res) => {
   db.prepare("DELETE FROM sessions WHERE token=?").run(req.session);
   res.clearCookie("hall").json({});

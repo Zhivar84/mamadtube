@@ -25,13 +25,21 @@ const bytes = (id) =>
 const chunk = 4 * 1024 * 1024;
 
 export function installHall(app, bad) {
-  const events = new Set();
+  const events = new Map();
+  function publishPresence() {
+    const people = Array.from(
+      new Map([...events.values()].map(({ id, name }) => [id, name])).values(),
+    );
+    const message = "event: presence\ndata: " + JSON.stringify(people) + "\n\n";
+    for (const stream of events.keys()) stream.write(message);
+  }
   const notify = () =>
-    events.forEach((stream) => stream.write("data: changed\n\n"));
+    events.forEach((_, stream) => stream.write("data: changed\n\n"));
   app.get("/api/events", (req, res) => {
     res.set({ "Content-Type": "text/event-stream", "X-Accel-Buffering": "no" });
     res.flushHeaders();
-    events.add(res);
+    events.set(res, req.user);
+    publishPresence();
     const timer = setInterval(() => {
       if (
         !db
@@ -44,10 +52,11 @@ export function installHall(app, bad) {
     res.on("close", () => {
       clearInterval(timer);
       events.delete(res);
+      publishPresence();
     });
   });
   app.post("/api/invite", (req, res) => {
-    if (req.user.id !== 1) return bad(res, "فقط مدیر می‌تواند دعوت کند.", 403);
+    if (!req.user.isAdmin) return bad(res, "فقط مدیر می‌تواند دعوت کند.", 403);
     res.json({ code: invite() });
   });
   app.get("/api/items/:kind", (req, res) => {
