@@ -26,7 +26,15 @@ Home sits in the middle of the floating navigation bar. It shows your device’s
 
 The online count includes each connected member once, even with multiple tabs. Select **Online members** to see everyone. By default members see which section you have open or whether you are in a call. Turn off **Account → Share current section** to show only that you are online. This preference applies to your account in this browser. The app keeps section status in memory while connected. Turning it off leaves shared contributions visible. The interface respects reduced motion preferences.
 
-The app defaults to Persian and dark mode. Language and theme preferences stay in each browser. The landing page asks for a username and password. A session lasts seven days. The group shares one chat, a feed, a video library, files, one voice room and one live room. All members can read all shared content and start broadcasts. There are no direct messages or separate group permissions.
+The app defaults to Persian and dark mode. Language and theme preferences stay in each browser. The landing page asks for a username and password. A session lasts seven days. The group shares one chat, a feed, a video library, files, one voice room and one live room. All members can start broadcasts. Desktop navigation floats on the left. On phones it sits below the content.
+
+## Chat
+
+Choose **Private chat** and a contact, or click a member on Home or their name in the group chat. Group chat and direct messages support replies, likes and attachments. Unread counts on the chat icon refer to private messages. Use the smile button for standard emoji, uploaded custom emoji or GIFs. Uploaded images stay in your library for reuse. Selecting one attaches it to the current draft. Press Send to share it.
+
+Direct messages, their replies and attachments are restricted by the server to the two participants. They are excluded from shared activity, videos and files. The app does not provide end-to-end encryption. The server operator can access stored messages and uploads. Back up the database before upgrading and do not run older server versions against an upgraded database, as they do not enforce private conversations.
+
+When cookies work, the session stays in an HttpOnly cookie. For embedded previews where cookies are blocked, the browser confirms sign-in with a one-use ticket and keeps the alternative credential in session storage for this tab. If storage is also blocked, reloading requires signing in again. Media playback in this mode uses temporary signed file links. Treat these links as private and omit query strings from proxy logs.
 
 ## Media
 

@@ -141,7 +141,7 @@ app.post(["/api/join", "/api/login"], async (req, res) => {
     user.id,
     Date.now() + maxAge,
   );
-  const confirmation = requestConfirmation(req, res, session);
+  const confirmation = requestConfirmation(req, session);
   res.cookie("hall", session, {
     httpOnly: true,
     sameSite: "lax",

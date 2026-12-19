@@ -91,90 +91,6 @@ svg {
   top: clamp(26px, 5vh, 60px);
   left: 5vw;
 }
-.visual {
-  pointer-events: none;
-  width: 100%;
-  display: grid;
-  place-items: center;
-  isolation: isolate;
-}
-.visual:before {
-  content: "";
-  position: absolute;
-  inset: 0 45% 0 0;
-  z-index: -1;
-  background: radial-gradient(#fc92933d 1px, transparent 1.4px) center/28px 28px;
-  mask-image: radial-gradient(ellipse, #0009 30%, transparent 71%);
-}
-.orbit {
-  width: min(37vw, 64vh, 640px);
-  aspect-ratio: 1;
-  border: 1px solid #ff9eae30;
-  border-radius: 50%;
-  position: relative;
-  display: grid;
-  place-items: center;
-}
-.orbit:before,
-.orbit:after {
-  content: "";
-  position: absolute;
-  inset: 12%;
-  border-radius: 50%;
-  border: 1px solid #f8939d20;
-  z-index: -1;
-}
-.orbit:after {
-  inset: -12%;
-  border-style: dashed;
-  border-color: #fb878714;
-}
-.orbit img {
-  width: 59%;
-  filter: drop-shadow(0 26px 26px #e6001c30);
-}
-.orbit i {
-  position: absolute;
-  width: 13%;
-  aspect-ratio: 1;
-  border-radius: 28%;
-  border: 1px solid #ffffff30;
-  background: linear-gradient(145deg, #492630, #23151e 82%);
-  display: grid;
-  place-items: center;
-  box-shadow:
-    inset 0 1px #ffffff18,
-    0 10px 24px #04020e66;
-}
-.orbit svg {
-  width: 48%;
-  height: 48%;
-  stroke-width: 1.85;
-}
-.orbit i:nth-of-type(1) {
-  top: 9%;
-  left: 7%;
-  transform: rotate(-12deg);
-  color: #ffb0ac;
-}
-.orbit i:nth-of-type(2) {
-  top: 11%;
-  right: 5%;
-  transform: rotate(12deg);
-  color: #ff5d70;
-}
-.orbit i:nth-of-type(3) {
-  bottom: 8%;
-  left: 9%;
-  transform: rotate(10deg);
-  color: #ff795e;
-}
-.orbit i:nth-of-type(4) {
-  bottom: 12%;
-  right: 4%;
-  transform: rotate(-12deg);
-  color: #ff9eb2;
-}
 .gate {
   width: min(100%, 398px);
   direction: rtl;
@@ -351,18 +267,6 @@ html[lang="en"] .switch button {
   background:
     radial-gradient(ellipse at 23% 55%, #ffdadd, transparent 52%), #fff;
 }
-[data-theme="light"] .orbit,
-[data-theme="light"] .orbit:before,
-[data-theme="light"] .orbit:after {
-  border-color: #ad1a3426;
-}
-[data-theme="light"] .orbit i {
-  background: linear-gradient(135deg, #fff, #fff1f4);
-  color: #e31a3a;
-  box-shadow:
-    0 12px 26px #a411311a,
-    inset 0 0 0 1px #fff;
-}
 [data-theme="light"] .field {
   background: white;
   border-color: #d8d6dd;
@@ -384,29 +288,6 @@ html[lang="en"] .switch button {
 }
 [data-theme="light"] .prefs button {
   box-shadow: 0 2px 6px #37242e08;
-}
-@keyframes float {
-  0%,
-  100% {
-    translate: -4px 5px;
-  }
-  50% {
-    translate: 5px -7px;
-  }
-}
-@media (prefers-reduced-motion: no-preference) {
-  .orbit i,
-  .orbit img {
-    animation: float 11s ease-in-out infinite;
-  }
-  .orbit i:nth-of-type(even) {
-    animation-delay: -2.7s;
-    animation-duration: 13s;
-  }
-  .orbit i:nth-of-type(odd) {
-    animation-delay: -5s;
-    animation-duration: 15s;
-  }
 }
 @media (max-width: 740px) {
   .entrance {
@@ -436,9 +317,6 @@ html[lang="en"] .switch button {
   .prefs .theme {
     width: 36px;
   }
-  .visual {
-    display: none;
-  }
   .gate {
     gap: 18px;
     max-width: 390px;
@@ -453,26 +331,6 @@ html[lang="en"] .switch button {
   .gate p,
   .switch {
     font-size: 14px;
-  }
-}
-@media (max-width: 740px) and (min-height: 750px) {
-  .visual {
-    position: relative;
-    display: grid;
-    margin-bottom: 24px;
-  }
-  .orbit {
-    width: clamp(128px, 18svh, 200px);
-  }
-  .orbit i {
-    width: 16%;
-    border-radius: 9px;
-  }
-  .orbit img {
-    width: 57%;
-  }
-  .entrance {
-    padding-block: 92px 28px;
   }
 }
 /* A deliberate crossfade keeps the layout stable while RTL and LTR trade places. */

@@ -1,0 +1,317 @@
+:root {
+  --landscape: url(/dusk.webp);
+  --glass: #0e1525ac;
+  --glass-line: #ffffff24;
+  --shade: #080f1c;
+  --soft-text: #c6cddd;
+}
+:root[data-theme="light"] {
+  --landscape: url(/dawn.webp);
+  --glass: #fffcf5c2;
+  --glass-line: #ffffff8c;
+  --shade: #fffbf6;
+  --soft-text: #4e4b59;
+}
+html .entrance,
+html .home.scenic,
+html .home.interior {
+  --dim: var(--soft-text);
+  background:
+    linear-gradient(
+      90deg,
+      color-mix(in srgb, var(--shade) 40%, transparent),
+      transparent 66%
+    ),
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--shade) 40%, transparent),
+      transparent 33%,
+      transparent 62%,
+      color-mix(in srgb, var(--shade) 45%, transparent)
+    ),
+    var(--landscape) 78% 50% / cover no-repeat,
+    var(--shade);
+}
+html .entrance {
+  display: flex;
+  align-items: center;
+  padding: clamp(98px, 12vh, 160px) 9vw clamp(58px, 9vh, 110px);
+  min-height: 100dvh;
+}
+.entrance .gate,
+.scenic .group-summary,
+html .home .dock,
+.entrance .prefs button,
+.home .mast .prefs button,
+.home .mast .account {
+  background: var(--glass);
+  border: 1px solid var(--glass-line);
+  backdrop-filter: blur(24px) saturate(125%);
+  box-shadow:
+    inset 0 1px 0 #ffffff0f,
+    0 12px 52px #060e2317;
+}
+.entrance .gate {
+  width: min(438px, 100%);
+  max-width: none;
+  padding: clamp(25px, 3vw, 42px);
+  border-radius: 30px;
+  gap: clamp(15px, 2.4vh, 24px);
+}
+.entrance .field {
+  background: color-mix(in srgb, var(--bg) 62%, transparent);
+}
+.entrance .gate h1 {
+  font-size: clamp(28px, 3vw, 36px);
+}
+.entrance .prefs button:hover,
+.home .mast .prefs button:hover,
+.home .account:hover {
+  background: var(--panel);
+}
+html .home.interior {
+  background: color-mix(in srgb, var(--bg) 78%, transparent);
+  isolation: isolate;
+}
+.home.interior:before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--landscape) 78% center/cover no-repeat;
+  opacity: 0.18;
+}
+.home.interior .empty,
+.home.interior .section-title,
+.home .live {
+  --dim: var(--tint);
+}
+.home.interior .sheet,
+.home.scenic .sheet {
+  --dim: var(--soft-text);
+}
+.home .dock button:not([aria-current]) {
+  color: var(--soft-text);
+}
+.home .dock button:hover {
+  color: var(--tint);
+}
+.home.scenic .overview {
+  width: min(100% - 12vw, 1100px);
+  margin: 0 auto;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 3dvh 0 6dvh;
+}
+.scenic .salute {
+  align-self: flex-end;
+  margin: auto auto 0 0;
+  max-width: min(100%, 520px);
+}
+.scenic .salute h1 {
+  font-weight: 550;
+  font-size: clamp(22px, 3.2dvh, 34px);
+}
+
+html .scenic .clock {
+  padding: 0;
+  text-shadow: 0 3px 30px #040d2145;
+}
+.scenic .clock time {
+  font-size: clamp(84px, min(10vw, 15dvh), 165px);
+  font-weight: 500;
+  line-height: 1.04;
+}
+.scenic .clock span {
+  font-size: clamp(18px, 2.5dvh, 25px);
+  font-weight: 500;
+  opacity: 1;
+  margin-top: 8px;
+}
+.scenic .invite-friend {
+  margin: 17px auto auto 0;
+  align-self: start;
+  flex-shrink: 0;
+}
+.scenic .group-summary {
+  margin: clamp(32px, 9dvh, 135px) 0 0;
+  padding: 24px 32px;
+  border-radius: 27px;
+}
+.scenic .group-summary h2 {
+  margin-bottom: 6px;
+}
+.scenic .group-summary .recent {
+  border-color: var(--glass-line);
+}
+.scenic .group-summary section {
+  --accent: #ff8991;
+}
+[data-theme="light"] .scenic .group-summary section {
+  --accent: #b7092a;
+}
+@media (min-width: 901px) and (min-height: 570px) {
+  .home .mast {
+    width: calc(100% - 7vw);
+    padding-block: clamp(20px, 3.6vh, 46px);
+  }
+  .home main {
+    margin-left: 110px;
+    margin-right: 4vw;
+  }
+  .home.scenic .overview {
+    width: min(100% - 11vw, 1170px);
+  }
+  .home .dock {
+    position: fixed;
+    left: clamp(20px, 3vw, 56px);
+    top: 50%;
+    transform: translateY(-50%);
+    flex-direction: column;
+    margin: 0;
+    padding: 8px;
+    gap: 7px;
+    border-radius: 24px;
+  }
+  .home .dock button,
+  .home .dock button:nth-child(4) {
+    width: 50px;
+    height: 50px;
+    border-radius: 16px;
+  }
+  .home .dock button[aria-current] span {
+    display: none;
+  }
+  .home .dock button:not([aria-current]) span {
+    left: calc(100% + 17px);
+    bottom: auto;
+    top: 50%;
+    transform: translateY(-50%);
+    pointer-events: none;
+  }
+  .home .dock button:not([aria-current]):focus-visible span {
+    display: block;
+  }
+}
+@media (max-height: 790px) {
+  .scenic .group-summary {
+    margin-top: 4dvh;
+    padding: 17px 24px;
+  }
+  .home.scenic .overview {
+    padding: 1dvh 0 4dvh;
+  }
+  .scenic .member,
+  .scenic .event-row {
+    min-height: 45px;
+    padding-block: 4px;
+  }
+  .scenic .clock time {
+    font-size: clamp(66px, 13vh, 106px);
+  }
+}
+@media (max-width: 900px) {
+  html .entrance {
+    padding-inline: 5vw;
+  }
+  .entrance .gate {
+    max-width: 380px;
+  }
+  .home.scenic .overview {
+    width: calc(100% - 40px);
+    padding-bottom: 10px;
+  }
+  .scenic .group-summary {
+    margin-top: 5dvh;
+  }
+  .scenic .clock time {
+    font-size: clamp(65px, 12vw, 90px);
+  }
+}
+@media (max-width: 740px) {
+  html .entrance {
+    justify-content: center;
+    padding: clamp(92px, 17dvh, 200px) 18px 32px;
+    align-items: end;
+    background-position:
+      0 0,
+      0 0,
+      68% 50%;
+  }
+  .entrance .gate {
+    padding: 23px;
+    border-radius: 24px;
+    gap: 16px;
+  }
+  .entrance .gate h1 {
+    font-size: 27px;
+  }
+  .entrance .brand {
+    font-size: 18px;
+  }
+  .entrance .brand img {
+    width: 28px;
+  }
+}
+@media (max-width: 650px) {
+  .home.scenic .overview {
+    width: calc(100% - 32px);
+    padding: 4dvh 0 3px;
+    gap: 5px;
+  }
+  .scenic .salute,
+  .scenic .invite-friend,
+  .scenic .clock {
+    margin-left: 10px;
+  }
+  .scenic .salute h1 {
+    font-size: 20px;
+  }
+  .scenic .clock time {
+    font-size: clamp(58px, 16vw, 80px);
+  }
+  .scenic .clock span {
+    font-size: 16px;
+    margin-top: 5px;
+  }
+  .scenic .group-summary {
+    padding: 16px 19px;
+    border-radius: 23px;
+    margin-top: 7dvh;
+  }
+  .scenic .group-summary .recent {
+    margin-top: 10px;
+    padding-top: 12px;
+  }
+  .scenic .member,
+  .scenic .event-row,
+  .scenic .start-chat {
+    min-height: 43px;
+    padding-block: 3px;
+  }
+  html .home.scenic {
+    background-position:
+      0 0,
+      0 0,
+      66% 50%;
+  }
+  .scenic .group-summary h2 {
+    margin-bottom: 3px;
+  }
+  .scenic .invite-friend {
+    margin-top: 13px;
+  }
+}
+@media (max-height: 670px) {
+  .home.scenic .overview {
+    padding-top: 8px;
+  }
+  .scenic .group-summary {
+    margin-top: 24px;
+  }
+  .scenic .invite-friend {
+    margin-top: 6px;
+  }
+}

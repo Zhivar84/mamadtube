@@ -27,3 +27,22 @@ export function invite() {
   );
   return key;
 }
+
+// Preserve existing entries as group content when upgrading an installation.
+db.exec(`
+ CREATE TABLE IF NOT EXISTS art(file TEXT PRIMARY KEY REFERENCES files(id),style TEXT NOT NULL);
+ CREATE TABLE IF NOT EXISTS seen(uid INTEGER REFERENCES users(id),peer INTEGER REFERENCES users(id),last INTEGER,PRIMARY KEY(uid,peer));
+`);
+const fields = db.prepare("PRAGMA table_info(entries)").all();
+if (!fields.some((f) => f.name === "peer"))
+  db.exec("ALTER TABLE entries ADD COLUMN peer INTEGER REFERENCES users(id)");
+if (!fields.some((f) => f.name === "reply"))
+  db.exec(
+    "ALTER TABLE entries ADD COLUMN reply INTEGER REFERENCES entries(id)",
+  );
+if (!fields.some((f) => f.name === "art"))
+  db.exec("ALTER TABLE entries ADD COLUMN art TEXT REFERENCES art(file)");
+db.exec(`
+ CREATE INDEX IF NOT EXISTS inbox ON entries(peer,uid,id);
+ CREATE INDEX IF NOT EXISTS shared_art ON entries(art);
+`);

@@ -18,6 +18,7 @@ import {
   UsersRound,
   UserPlus,
   Paperclip,
+  Reply,
   Send,
   Heart,
   Download,
@@ -27,6 +28,7 @@ import {
 } from "lucide-react";
 import { api, listen, fileUrl, storage } from "./api";
 import "./inside.css";
+import { ChatChoice, Contacts, Picker, useContacts } from "./ChatTools";
 import { Dashboard, Member } from "./Dashboard";
 import { SectionArt } from "./SectionArt";
 
@@ -67,7 +69,42 @@ function formatBytes(n) {
     ["B", "KB", "MB", "GB", "TB"][level]
   );
 }
-function Composer({ kind, onSent }) {
+function Quote({ name, text, clear }) {
+  return (
+    <div className="quote">
+      <div>
+        <strong>
+          <bdi>{name}</bdi>
+        </strong>
+        <p dir="auto">{text || t("پیوست")}</p>
+      </div>
+      {clear && (
+        <button type="button" aria-label={t("لغو پاسخ")} onClick={clear}>
+          <X />
+        </button>
+      )}
+    </div>
+  );
+}
+function Composer({ kind, onSent, peer, reply, setReply }) {
+  const [art, setArt] = useState(null);
+  const field = useRef(null);
+  useEffect(() => {
+    if (reply) field.current?.focus();
+  }, [reply]);
+  function insert(icon) {
+    const { selectionStart: start, selectionEnd: end } = field.current;
+    const updated = text.slice(0, start) + icon + text.slice(end);
+    if (updated.length > 4000) return;
+    setText(updated);
+    requestAnimationFrame(() => {
+      field.current?.focus();
+      field.current?.setSelectionRange(
+        start + icon.length,
+        start + icon.length,
+      );
+    });
+  }
   const input = useRef(null);
   const [file, setFile] = useState(null),
     [text, setText] = useState(""),
@@ -77,6 +114,7 @@ function Composer({ kind, onSent }) {
   const upload = useRef(null);
   const needsFile = ["files", "videos"].includes(kind);
   function select(next) {
+    setArt(null);
     setFile(next || null);
     upload.current = null;
     if (input.current) input.current.value = "";
@@ -85,7 +123,7 @@ function Composer({ kind, onSent }) {
   async function send(e) {
     e?.preventDefault();
     if (busy) return;
-    if (!file && (needsFile || !text.trim())) {
+    if (!art && !file && (needsFile || !text.trim())) {
       input.current.click();
       return;
     }
@@ -113,10 +151,17 @@ function Composer({ kind, onSent }) {
           setPercent(Math.floor((100 * u.offset) / file.size));
         }
       }
-      await api("items/" + kind, { body: text, file: upload.current?.id });
+      await api("items/" + kind, {
+        body: text,
+        file: upload.current?.id,
+        peer: peer?.id,
+        art: art?.art,
+        reply: reply?.id,
+      });
       if (!input.current) return;
       select(null);
       setText("");
+      setReply(null);
       onSent();
     } catch (e) {
       setError(
@@ -129,6 +174,26 @@ function Composer({ kind, onSent }) {
   }
   return (
     <form className="composer" onSubmit={send}>
+      {reply && (
+        <Quote
+          name={reply.name}
+          text={reply.body}
+          clear={() => setReply(null)}
+        />
+      )}
+      {art && (
+        <div className="attached">
+          <img src={fileUrl(art)} alt={art.filename} />
+          <button
+            type="button"
+            disabled={busy}
+            aria-label={t("حذف پیوست")}
+            onClick={() => setArt(null)}
+          >
+            <X />
+          </button>
+        </div>
+      )}
       {file && (
         <div className="attached">
           <FileText />
@@ -168,13 +233,26 @@ function Composer({ kind, onSent }) {
         >
           <Paperclip />
         </button>
+        {kind === "chat" && (
+          <Picker
+            append={insert}
+            disabled={busy}
+            select={(item) => {
+              select(null);
+              setArt(item);
+            }}
+          />
+        )}
         <textarea
+          ref={field}
           rows={1}
           maxLength={4000}
           value={text}
           dir="auto"
           disabled={busy}
-          placeholder={t(pages[kind][3])}
+          placeholder={
+            peer ? t("پیام خصوصی به") + " " + peer.name : t(pages[kind][3])
+          }
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
             if (
@@ -204,7 +282,7 @@ function Composer({ kind, onSent }) {
     </form>
   );
 }
-function Item({ item, kind, user, like }) {
+function Item({ item, kind, user, like, choose, setReply }) {
   const path = fileUrl(item);
   const time = new Date(item.created).toLocaleString(
     isEnglish() ? "en-US" : "fa-IR",
@@ -214,9 +292,35 @@ function Item({ item, kind, user, like }) {
     <article className={user.id === item.uid ? "mine" : ""}>
       <header>
         <span className="avatar">{item.name[0]}</span>
-        <bdi>{item.name}</bdi>
+        {kind === "chat" && item.uid !== user.id ? (
+          <button
+            className="sender"
+            onClick={() => choose({ id: item.uid, name: item.name })}
+          >
+            <bdi>{item.name}</bdi>
+          </button>
+        ) : (
+          <bdi>{item.name}</bdi>
+        )}
         <time>{time}</time>
+        {kind === "chat" && (
+          <button
+            className="reply"
+            aria-label={t("پاسخ")}
+            onClick={() => setReply(item)}
+          >
+            <Reply />
+          </button>
+        )}
       </header>
+      {item.reply && <Quote name={item.replyName} text={item.replyText} />}
+      {item.art && (
+        <img
+          className={"sent-art " + item.style}
+          src={path}
+          alt={t(item.style === "gif" ? "گیف" : "ایموجی")}
+        />
+      )}
       {item.body && <p dir="auto">{item.body}</p>}
       {item.file && (
         <>
@@ -249,10 +353,11 @@ function Item({ item, kind, user, like }) {
     </article>
   );
 }
-function Timeline({ kind, user, revision }) {
+function Timeline({ kind, user, revision, peer, choose }) {
   const [items, setItems] = useState(null),
     [error, setError] = useState(""),
     [more, setMore] = useState(false);
+  const [reply, setReply] = useState(null);
   const list = useRef(null);
   const chat = kind === "chat";
   const follow = useRef(true);
@@ -260,9 +365,10 @@ function Timeline({ kind, user, revision }) {
   async function load(before) {
     const requestId = ++latest.current;
     try {
-      const data = await api(
-        "items/" + kind + (before ? "?before=" + before : ""),
-      );
+      const query = new URLSearchParams();
+      if (peer) query.set("peer", peer.id);
+      if (before) query.set("before", before);
+      const data = await api("items/" + kind + (query.size ? "?" + query : ""));
       if (requestId !== latest.current && !before) return;
       setItems((prev) => {
         if (!prev || (!data.length && !before)) return data;
@@ -284,6 +390,17 @@ function Timeline({ kind, user, revision }) {
       list.current.scrollTop = list.current.scrollHeight;
   }, [items]);
 
+  const lastIncoming = peer && items?.find((i) => i.uid === peer.id)?.id;
+  useEffect(() => {
+    if (!lastIncoming) return;
+    const mark = () => {
+      if (!document.hidden)
+        api("seen", { peer: peer.id, id: lastIncoming }).catch(() => {});
+    };
+    mark();
+    document.addEventListener("visibilitychange", mark);
+    return () => document.removeEventListener("visibilitychange", mark);
+  }, [lastIncoming, peer?.id]);
   const older = more && (
     <button className="soft older" onClick={() => load(items.at(-1)?.id)}>
       {t("نمایش قدیمی‌ترها")}
@@ -291,6 +408,9 @@ function Timeline({ kind, user, revision }) {
   );
   const form = (
     <Composer
+      peer={peer}
+      reply={reply}
+      setReply={setReply}
       kind={kind}
       onSent={() => {
         follow.current = true;
@@ -317,14 +437,14 @@ function Timeline({ kind, user, revision }) {
         ) : items.length === 0 ? (
           <div className="empty">
             <SectionArt kind={kind} />
-            <h2>{t(pages[kind][0])}</h2>
-            <p>{t(pages[kind][2])}</p>
+            <h2>{peer ? <bdi>{peer.name}</bdi> : t(pages[kind][0])}</h2>
+            <p>{peer ? t("این گفت‌وگو بین شما دوتاست.") : t(pages[kind][2])}</p>
           </div>
         ) : (
           (chat ? [...items].reverse() : items).map((item) => (
             <Item
               key={item.id}
-              {...{ user, kind, item }}
+              {...{ user, kind, item, choose, setReply }}
               like={async () => {
                 try {
                   await api("like/" + item.id, {});
@@ -352,7 +472,18 @@ const routes = {
   stream: pages.stream,
   voice: pages.voice,
 };
-function Sheet({ page, open, user, online, logout, shareArea, toggleArea }) {
+function Sheet({
+  contacts,
+  choose,
+  retry,
+  page,
+  open,
+  user,
+  online,
+  logout,
+  shareArea,
+  toggleArea,
+}) {
   const dialog = useRef(null);
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
@@ -364,6 +495,7 @@ function Sheet({ page, open, user, online, logout, shareArea, toggleArea }) {
     return () => node.close();
   }, []);
   const title = {
+    contacts: "چت خصوصی",
     account: "حساب کاربری",
     invite: "دعوت از دوستان",
     password: "تغییر رمز",
@@ -439,10 +571,18 @@ function Sheet({ page, open, user, online, logout, shareArea, toggleArea }) {
             {action(<LogOut />, "خروج", () => run(logout))}
           </>
         )}
+        {page === "contacts" && (
+          <Contacts {...{ contacts, choose, open, online, retry }} />
+        )}
         {page === "people" && (
           <div className="roster">
             {online?.map((person) => (
-              <Member key={person.id} person={person} user={user} />
+              <Member
+                key={person.id}
+                person={person}
+                user={user}
+                choose={choose}
+              />
             ))}
           </div>
         )}
@@ -534,6 +674,13 @@ export default function Hall({ user, onLogout, controls }) {
     [online, setOnline] = useState(null);
   const [revision, setRevision] = useState(0),
     [msg, setMsg] = useState("");
+  const [peer, setPeer] = useState(null);
+  const contacts = useContacts(revision);
+  const unread = contacts ? contacts.reduce((sum, p) => sum + p.unread, 0) : 0;
+  function choose(person) {
+    open(null);
+    go("chat", person);
+  }
   const live = kind === "stream" || kind === "voice";
   const connection = mode === "voice" ? "voice" : "stream";
   const home = kind === "home";
@@ -558,7 +705,8 @@ export default function Hall({ user, onLogout, controls }) {
   useEffect(() => {
     return listen(area, setOnline, () => setRevision((v) => v + 1));
   }, [area]);
-  function go(id) {
+  function go(id, person = null) {
+    if (id === "chat") setPeer(person);
     if (mode && (id === "voice" || id === "stream") && id !== connection) {
       setMsg("اول ارتباط فعلی رو قطع کن.");
       setKind(connection);
@@ -572,7 +720,7 @@ export default function Hall({ user, onLogout, controls }) {
     onLogout();
   }
   return (
-    <div className="home">
+    <div className={"home " + (home ? "scenic" : "interior")}>
       <header className="mast" dir="ltr">
         <button
           className="brand"
@@ -598,6 +746,9 @@ export default function Hall({ user, onLogout, controls }) {
       </header>
       {sheet && (
         <Sheet
+          choose={choose}
+          contacts={contacts}
+          retry={() => setRevision((v) => v + 1)}
           key={sheet}
           page={sheet}
           open={open}
@@ -618,9 +769,17 @@ export default function Hall({ user, onLogout, controls }) {
             >
               <ChevronLeft />
             </button>
-            <h1>{t(pages[kind][0])}</h1>
+            {kind === "chat" ? (
+              <ChatChoice {...{ choose, peer, open, unread }} />
+            ) : (
+              <h1>{t(pages[kind][0])}</h1>
+            )}
             {kind === "chat" && (
-              <button className="soft" onClick={() => open("people")}>
+              <button
+                className="soft"
+                aria-label={t("اعضای آنلاین")}
+                onClick={() => open("people")}
+              >
                 <UsersRound />
                 {(online?.length ?? 0).toLocaleString(
                   isEnglish() ? "en-US" : "fa-IR",
@@ -638,6 +797,7 @@ export default function Hall({ user, onLogout, controls }) {
         )}
         {home ? (
           <Dashboard
+            choose={choose}
             user={user}
             online={online}
             open={open}
@@ -646,7 +806,14 @@ export default function Hall({ user, onLogout, controls }) {
           />
         ) : (
           !live && (
-            <Timeline key={kind} kind={kind} user={user} revision={revision} />
+            <Timeline
+              key={kind + (kind === "chat" ? peer?.id || 0 : "")}
+              kind={kind}
+              user={user}
+              revision={revision}
+              peer={kind === "chat" ? peer : null}
+              choose={choose}
+            />
           )
         )}
         {(live || mode) && (
@@ -668,9 +835,12 @@ export default function Hall({ user, onLogout, controls }) {
             key={id}
             aria-label={t(name)}
             aria-current={id === kind ? "page" : undefined}
-            onClick={() => go(id)}
+            onClick={() => {
+              if (kind !== id) go(id);
+            }}
           >
             <Icon />
+            {id === "chat" && unread > 0 && <em>{unread}</em>}
             <span>{t(name)}</span>
             {mode && connection === id && <i className="connected" />}
           </button>

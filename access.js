@@ -3,7 +3,7 @@ import { db, token, digest } from "./database.js";
 
 // A one-use handshake keeps the session HttpOnly whenever cookies work.
 const pending = new Map();
-export function requestConfirmation(req, res, session) {
+export function requestConfirmation(req, session) {
   if (req.get("X-Hall-Confirm") !== "1") return;
   const ticket = token();
   pending.set(ticket, session);
@@ -34,7 +34,7 @@ function signature(key, file, until) {
 export function withMedia(req, item) {
   const file = item.file || item.art;
   if (file && req.tab) {
-    const until = Date.now() + 6 * 3600000;
+    const until = (Math.floor(Date.now() / 3600000) + 6) * 3600000;
     item.media =
       req.sessionRow + "." + until + "." + signature(req.session, file, until);
   }

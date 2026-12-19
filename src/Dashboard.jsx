@@ -60,10 +60,14 @@ function relativeTime(timestamp, now, locale) {
   return format.format(-Math.floor(minutes / 1440), "day");
 }
 
-export function Member({ person, user }) {
+export function Member({ person, user, choose }) {
   const current = person.id === user.id;
+  const Row = current ? "div" : "button";
   return (
-    <div className="member">
+    <Row
+      className="member"
+      onClick={current ? undefined : () => choose(person)}
+    >
       <span
         className="avatar"
         style={current ? {} : { "--hue": (person.id * 97) % 360 }}
@@ -78,7 +82,7 @@ export function Member({ person, user }) {
         </strong>
         <span>{t(areaLabels[person.area] ?? "آنلاین")}</span>
       </div>
-    </div>
+    </Row>
   );
 }
 function Recent({ revision, locale, now, go }) {
@@ -154,7 +158,7 @@ function Recent({ revision, locale, now, go }) {
     </section>
   );
 }
-export function Dashboard({ user, online, open, go, revision }) {
+export function Dashboard({ choose, user, online, open, go, revision }) {
   const now = useClock();
   const locale = isEnglish() ? "en-US" : "fa-IR";
   const time = now.toLocaleTimeString(locale, {
@@ -173,10 +177,6 @@ export function Dashboard({ user, online, open, go, revision }) {
         <h1>
           {t("سلام،")} <bdi>{user.name}</bdi>
         </h1>
-        <button className="invite-friend" onClick={() => open("invite")}>
-          <UserPlus />
-          {t("دعوت از دوستان")}
-        </button>
       </header>
       <div className="panorama">
         <div className="clock">
@@ -190,6 +190,10 @@ export function Dashboard({ user, online, open, go, revision }) {
           <span>{date}</span>
         </div>
       </div>
+      <button className="invite-friend" onClick={() => open("invite")}>
+        <UserPlus />
+        {t("دعوت از دوستان")}
+      </button>
       <div className="group-summary">
         <section className="here">
           <h2>
@@ -210,7 +214,12 @@ export function Dashboard({ user, online, open, go, revision }) {
             online
               .slice(0, 3)
               .map((person) => (
-                <Member key={person.id} person={person} user={user} />
+                <Member
+                  choose={choose}
+                  key={person.id}
+                  person={person}
+                  user={user}
+                />
               ))
           )}
         </section>

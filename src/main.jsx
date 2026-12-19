@@ -12,14 +12,11 @@ import {
   UserRound,
   LockKeyhole,
   ArrowLeft,
-  Radio,
-  MessageCircleMore,
-  Headphones,
-  Folder,
 } from "lucide-react";
 import "@fontsource-variable/vazirmatn";
 
 import "./style.css";
+import "./landscape.css";
 import { api, storage } from "./api";
 
 const Hall = lazy(() => import("./Hall"));
@@ -51,23 +48,6 @@ function Login({ onLogin, controls }) {
         </span>
       </div>
       {controls}
-      <div className="visual" aria-hidden="true">
-        <div className="orbit">
-          <img src="/play.webp" alt="" fetchPriority="high" />
-          <i>
-            <MessageCircleMore />
-          </i>
-          <i>
-            <Radio />
-          </i>
-          <i>
-            <Folder />
-          </i>
-          <i>
-            <Headphones />
-          </i>
-        </div>
-      </div>
       <form className="gate" onSubmit={submit} autoComplete="on">
         <header>
           <h1>{signup ? t("ساخت حساب کاربری") : t("خوش برگشتی")}</h1>

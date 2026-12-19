@@ -1,0 +1,227 @@
+.conversation,
+.channel,
+.picker-tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.conversation {
+  padding: 4px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  margin-inline-end: auto;
+}
+.channel,
+.picker-tabs button:not(.icon) {
+  font-size: 14px;
+  font-weight: 550;
+  padding: 8px 14px;
+  border-radius: 12px;
+  color: var(--dim);
+  white-space: nowrap;
+}
+.channel:first-child {
+  flex: none;
+}
+.channel svg {
+  width: 17px;
+}
+.channel bdi,
+.contact bdi {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.channel[aria-pressed="true"],
+.picker-tabs [aria-pressed="true"]:not(.icon) {
+  background: var(--line);
+  color: var(--tint);
+}
+.channel[aria-pressed="true"] svg,
+button.sender:hover,
+button.member:hover strong {
+  color: var(--accent);
+}
+.contact svg {
+  margin-inline-start: auto;
+}
+.contact em,
+.channel em,
+.dock em {
+  font-size: 11px;
+  font-style: normal;
+  line-height: 18px;
+  min-width: 18px;
+  padding: 0 4px;
+  background: #df1234;
+  color: white;
+  border-radius: 12px;
+}
+.dock em {
+  position: absolute;
+  top: -3px;
+  inset-inline-end: -2px;
+  box-shadow: 0 0 0 2px var(--panel);
+}
+.picker-tabs .icon {
+  margin-inline-start: auto;
+}
+.emoji-grid {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 2px;
+  max-height: 42dvh;
+  overflow: auto;
+}
+.emoji-grid button {
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  font: 24px/1 system-ui;
+  border-radius: 12px;
+}
+.emoji-grid button:hover {
+  background: var(--line);
+}
+.emoji-grid.emoji {
+  grid-template-columns: repeat(5, 1fr);
+}
+.emoji-grid.gif {
+  grid-template-columns: repeat(3, 1fr);
+}
+.emoji-grid img,
+.attached img {
+  height: 100%;
+  width: 100%;
+  max-height: 116px;
+  object-fit: contain;
+  border-radius: 9px;
+}
+.attached img {
+  width: 72px;
+  height: 60px;
+}
+.sent-art {
+  object-fit: contain;
+}
+.sent-art.emoji {
+  width: 68px;
+  height: 68px;
+}
+.sent-art.gif {
+  width: min(270px, 48vw);
+  max-height: 240px;
+}
+.chat article.mine {
+  background: color-mix(in srgb, var(--panel) 90%, #ff425d);
+}
+.chat .picker {
+  color: var(--tint);
+}
+.chat .write .primary {
+  flex-shrink: 0;
+}
+.chat .write textarea {
+  width: 100%;
+  min-width: 0;
+}
+@media (max-width: 600px) {
+  .section-title:has(.conversation) {
+    gap: 6px;
+    width: calc(100% - 24px);
+  }
+  .channel,
+  .picker-tabs button:not(.icon) {
+    font-size: 13px;
+    padding: 7px 9px;
+  }
+  .conversation {
+    gap: 1px;
+  }
+  .section-title:has(.conversation) .soft {
+    padding: 5px 9px;
+    font-size: 12px;
+  }
+  .section-title:has(.conversation) .icon {
+    flex: none;
+  }
+  .emoji-grid {
+    grid-template-columns: repeat(6, 1fr);
+  }
+  .chat .composer {
+    padding: 6px;
+  }
+  .chat .write {
+    gap: 3px;
+  }
+  .chat .write textarea {
+    font-size: 16px;
+  }
+  .chat .write .icon {
+    width: 34px;
+  }
+  .chat.timeline {
+    padding: 8px 12px;
+  }
+  .picker .sheet-body {
+    padding: 13px;
+  }
+}
+@media (max-width: 410px) {
+  .channel svg {
+    display: none;
+  }
+  .channel {
+    padding-inline: 7px;
+  }
+}
+.quote {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  align-self: stretch;
+  border-inline-start: 3px solid var(--accent);
+  border-radius: 8px;
+  padding: 6px 10px;
+  background: var(--line);
+  font-size: 13px;
+  overflow: hidden;
+}
+.quote strong {
+  color: var(--accent);
+  font-weight: 550;
+}
+.quote div {
+  min-width: 0;
+}
+.home .quote p {
+  max-width: min(48vw, 365px);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+  padding: 0;
+  line-height: 1.55;
+}
+.composer .quote {
+  margin-bottom: 6px;
+}
+.reply {
+  display: grid;
+  place-items: center;
+  width: 25px;
+  height: 25px;
+  color: var(--dim);
+}
+.reply:hover {
+  color: var(--accent);
+}
+.reply svg {
+  width: 17px;
+}
+[dir="rtl"] .reply svg {
+  transform: scaleX(-1);
+}

@@ -41,7 +41,7 @@ export async function api(
     cache: "no-store",
     credentials: "same-origin",
     headers: {
-      ...sessionHeaders(),
+      ...(auth || path === "confirm" ? {} : sessionHeaders()),
       ...(auth ? { "X-Hall-Confirm": "1" } : {}),
       ...(body === undefined
         ? {}

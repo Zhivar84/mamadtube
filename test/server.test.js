@@ -171,6 +171,156 @@ test(
       if (mode === "voice")
         assert.deepEqual(video.canPublishSources, ["microphone"]);
     }
+    // Every contact sees only their own private thread, including attachments.
+    const outsider = third.headers.get("set-cookie").split(";")[0];
+    const get = async (path, as) => (await request(path, undefined, as)).json();
+    const beforePrivate = await recent();
+    const upload = async (mime, bytes) => {
+      const meta = await (
+        await request(
+          "upload",
+          { filename: "private", mime, size: bytes.length },
+          cookie,
+        )
+      ).json();
+      assert.equal(
+        (await request("upload/" + meta.id + "?offset=0", bytes, cookie))
+          .status,
+        200,
+      );
+      return meta.id;
+    };
+    const movie = await upload("video/mp4", Buffer.from("private data"));
+    const dm = await (
+      await request(
+        "items/chat",
+        { peer: 2, body: "only us", file: movie },
+        cookie,
+      )
+    ).json();
+    assert.ok(dm.id);
+    assert.equal((await get("items/chat?peer=1", guest))[0].body, "only us");
+    assert.equal((await get("items/chat?peer=2", cookie))[0].file, movie);
+    assert.deepEqual(await get("items/chat?peer=1", outsider), []);
+    assert.deepEqual(await get("items/chat?peer=2", outsider), []);
+    assert.equal(
+      (await request("items/chat", { peer: 999, body: "secret" }, cookie))
+        .status,
+      400,
+    );
+    assert.equal(
+      (await request("items/posts", { peer: 1, body: "secret" }, guest)).status,
+      400,
+    );
+    for (const as of [cookie, guest, outsider])
+      for (const kind of ["chat", "files", "videos", "posts"]) {
+        assert.ok(
+          !(await get("items/" + kind, as)).some((i) => i.id === dm.id),
+        );
+      }
+    assert.equal((await request("like/" + dm.id, {}, outsider)).status, 404);
+    assert.equal((await request("like/" + dm.id, {}, guest)).status, 200);
+    assert.equal(
+      (await request("file/" + movie, undefined, outsider)).status,
+      404,
+    );
+    assert.equal(
+      (await request("file/" + movie, undefined, guest)).status,
+      200,
+    );
+    assert.equal((await get("contacts", guest))[0].unread, 1);
+    assert.equal(
+      (await request("seen", { peer: 1, id: dm.id }, outsider)).status,
+      400,
+    );
+    assert.equal(
+      (await request("seen", { peer: 1, id: dm.id }, guest)).status,
+      200,
+    );
+    assert.equal((await get("contacts", guest))[0].unread, 0);
+
+    const reply = await request(
+      "items/chat",
+      { peer: 1, body: "reply", reply: dm.id },
+      guest,
+    );
+    assert.equal(reply.status, 200);
+    assert.equal(
+      (await get("items/chat?peer=2", cookie))[0].replyText,
+      "only us",
+    );
+    assert.equal(
+      (await request("items/chat", { body: "public", reply: dm.id }, guest))
+        .status,
+      400,
+    );
+    assert.equal(
+      (
+        await request(
+          "items/chat",
+          { peer: 1, body: "other", reply: dm.id },
+          outsider,
+        )
+      ).status,
+      400,
+    );
+    const gif = await upload(
+      "image/gif",
+      Buffer.from("R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==", "base64"),
+    );
+    assert.equal(
+      (await request("library", { file: gif, style: "gif" }, cookie)).status,
+      200,
+    );
+    assert.equal((await request("file/" + gif, undefined, guest)).status, 404);
+    assert.equal((await get("library", cookie))[0].art, gif);
+    assert.deepEqual(await get("library", guest), []);
+    for (let n = 0; n < 2; n++)
+      assert.equal(
+        (await request("items/chat", { peer: 2, art: gif }, cookie)).status,
+        200,
+      );
+    assert.equal(
+      (await request("items/chat", { art: gif }, guest)).status,
+      400,
+    );
+    assert.equal((await request("file/" + gif, undefined, guest)).status, 200);
+    assert.equal(
+      (await request("file/" + gif, undefined, outsider)).status,
+      404,
+    );
+    assert.deepEqual(await recent(), beforePrivate);
+    // Verify both login modes and the one-use handshake.
+    for (const cookies of [true, false]) {
+      const login = await request("login", credentials, "", {
+        "X-Hall-Confirm": "1",
+      });
+      const ticket = (await login.json()).confirmation;
+      const session = cookies
+        ? login.headers.get("set-cookie").split(";")[0]
+        : "";
+      const { tab } = await (
+        await request("confirm", { ticket }, session)
+      ).json();
+      assert.equal((await request("confirm", { ticket }, session)).status, 401);
+      if (cookies) {
+        assert.equal(tab, null);
+        continue;
+      }
+      const headers = { "X-Hall-Session": tab };
+      const items = await (
+        await request("items/chat?peer=2", undefined, "", headers)
+      ).json();
+      const media = items.find((i) => i.art === gif).media;
+      const path = "file/" + gif + "?media=" + media;
+      assert.equal((await request(path)).status, 200);
+      assert.equal(
+        (await request("file/" + movie + "?media=" + media)).status,
+        401,
+      );
+      assert.equal((await request("logout", {}, "", headers)).status, 200);
+      assert.equal((await request(path)).status, 401);
+    }
     const old = (await request("login", credentials)).headers
       .get("set-cookie")
       .split(";")[0];
