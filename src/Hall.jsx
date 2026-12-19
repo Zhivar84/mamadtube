@@ -15,7 +15,7 @@ import {
   LogOut,
   KeyRound,
   Check,
-  UsersRound,
+  Plus,
   UserPlus,
   Paperclip,
   Reply,
@@ -155,7 +155,8 @@ function Composer({ kind, onSent, peer, reply, setReply }) {
       await api("items/" + kind, {
         body: text,
         file: upload.current?.id,
-        peer: peer?.id,
+        peer: peer?.group ? undefined : peer?.id,
+        group: peer?.group ? peer.id : undefined,
         art: art?.art,
         reply: reply?.id,
       });
@@ -252,7 +253,11 @@ function Composer({ kind, onSent, peer, reply, setReply }) {
           dir="auto"
           disabled={busy}
           placeholder={
-            peer ? t("پیام خصوصی به") + " " + peer.name : t(pages[kind][3])
+            peer
+              ? t(peer.group ? "پیام به گروه" : "پیام خصوصی به") +
+                " " +
+                peer.name
+              : t(pages[kind][3])
           }
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
@@ -368,7 +373,7 @@ function Timeline({ kind, user, revision, peer, choose }) {
     const requestId = before ? null : ++latest.current;
     try {
       const query = new URLSearchParams();
-      if (peer) query.set("peer", peer.id);
+      if (peer) query.set(peer.group ? "group" : "peer", peer.id);
       if (before) query.set("before", before);
       const data = await api("items/" + kind + (query.size ? "?" + query : ""));
       if (requestId !== latest.current && !before) return;
@@ -394,7 +399,8 @@ function Timeline({ kind, user, revision, peer, choose }) {
   }
   useEffect(followChat, [items]);
 
-  const lastIncoming = peer && items?.find((i) => i.uid === peer.id)?.id;
+  const lastIncoming =
+    peer && !peer.group && items?.find((i) => i.uid === peer.id)?.id;
   useEffect(() => {
     if (!lastIncoming) return;
     const mark = () => {
@@ -444,7 +450,15 @@ function Timeline({ kind, user, revision, peer, choose }) {
           <div className="empty">
             <SectionArt kind={kind} />
             <h2>{peer ? <bdi>{peer.name}</bdi> : t(pages[kind][0])}</h2>
-            <p>{peer ? t("این گفت‌وگو بین شما دوتاست.") : t(pages[kind][2])}</p>
+            <p>
+              {peer
+                ? t(
+                    peer.group
+                      ? "فقط اعضای گروه پیام‌ها رو می‌بینن."
+                      : "این گفت‌وگو بین شما دوتاست.",
+                  )
+                : t(pages[kind][2])}
+            </p>
           </div>
         ) : (
           (chat ? [...items].reverse() : items).map((item) => (
@@ -479,6 +493,7 @@ const routes = {
   voice: pages.voice,
 };
 function Sheet({
+  peer,
   contacts,
   choose,
   retry,
@@ -500,7 +515,18 @@ function Sheet({
     node.showModal();
     return () => node.close();
   }, []);
+  const [groups, setGroups] = useState(null);
+  useEffect(() => {
+    if (page === "groups")
+      api("groups")
+        .then(setGroups)
+        .catch((e) => setError(e.message));
+  }, [page, contacts]);
   const title = {
+    add: "افزودن عضو",
+    groups: "گروه‌ها",
+    create: "ساخت گروه",
+    newchat: "گفت‌وگوی جدید",
     contacts: "چت خصوصی",
     account: "حساب کاربری",
     invite: "دعوت از دوستان",
@@ -576,6 +602,80 @@ function Sheet({
             {action(<KeyRound />, "تغییر رمز", () => open("password"))}
             {action(<LogOut />, "خروج", () => run(logout))}
           </>
+        )}
+        {page === "newchat" && (
+          <>
+            {action(<UserPlus />, "چت خصوصی", () => open("contacts"))}
+            {action(<Plus />, "ساخت گروه", () => open("create"))}
+          </>
+        )}
+        {page === "groups" && (
+          <>
+            {action(<Plus />, "ساخت گروه", () => open("create"))}
+            {groups?.map((g) => (
+              <button
+                key={g.id}
+                className="action"
+                onClick={() => choose({ ...g, group: true })}
+              >
+                <span className="avatar">{g.name[0]}</span>
+                <bdi>{g.name}</bdi>
+              </button>
+            ))}
+          </>
+        )}
+        {(page === "create" || page === "add") && (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const data = new FormData(e.currentTarget);
+              run(async () => {
+                if (page === "add") {
+                  await api("groups/" + peer.id + "/add", {
+                    ids: data.getAll("ids").map(Number),
+                  });
+                  open(null);
+                  return;
+                }
+                const group = await api("groups", {
+                  name: data.get("name"),
+                  ids: data.getAll("ids").map(Number),
+                });
+                choose({ ...group, group: true });
+              });
+            }}
+          >
+            {page === "create" ? (
+              <input
+                name="name"
+                required
+                maxLength={60}
+                placeholder={t("نام گروه")}
+              />
+            ) : (
+              <p>{t("اعضای جدید پیام‌های قبلی گروه رو هم می‌بینن.")}</p>
+            )}
+            <p>{t("اعضای گروه رو انتخاب کن")}</p>
+            {contacts?.length ? (
+              contacts.map((c) => (
+                <label key={c.id} className="action pick-member">
+                  <input type="checkbox" name="ids" value={c.id} />
+                  <bdi>{c.name}</bdi>
+                </label>
+              ))
+            ) : (
+              <button
+                type="button"
+                className="soft"
+                onClick={() => open("invite")}
+              >
+                {t("دعوت از دوستان")}
+              </button>
+            )}
+            <button disabled={busy} className="primary">
+              {t(page === "add" ? "افزودن عضو" : "ساخت گروه")}
+            </button>
+          </form>
         )}
         {page === "contacts" && (
           <Contacts {...{ contacts, choose, open, online, retry }} />
@@ -753,6 +853,7 @@ export default function Hall({ user, onLogout, controls }) {
       </header>
       {sheet && (
         <Sheet
+          peer={peer}
           choose={choose}
           contacts={contacts}
           retry={() => setRevision((v) => v + 1)}
@@ -783,14 +884,27 @@ export default function Hall({ user, onLogout, controls }) {
             )}
             {kind === "chat" && (
               <button
-                className="soft"
-                aria-label={t("اعضای آنلاین")}
-                onClick={() => open("people")}
+                className="icon new-chat"
+                aria-label={t("گفت‌وگوی جدید")}
+                onClick={() => open("newchat")}
               >
-                <UsersRound />
-                {(online?.length ?? 0).toLocaleString(
-                  isEnglish() ? "en-US" : "fa-IR",
-                )}
+                <Plus />
+              </button>
+            )}
+          </div>
+        )}
+        {kind === "chat" && peer && (
+          <div className="thread-info">
+            <button
+              className="thread-title"
+              onClick={() => open(peer.group ? "groups" : "contacts")}
+            >
+              {t(peer.group ? "گروهی" : "خصوصی")} · <bdi>{peer.name}</bdi>{" "}
+              <ChevronDown />
+            </button>
+            {peer.group && peer.owner === user.id && (
+              <button aria-label={t("افزودن عضو")} onClick={() => open("add")}>
+                <UserPlus />
               </button>
             )}
           </div>
@@ -814,7 +928,12 @@ export default function Hall({ user, onLogout, controls }) {
         ) : (
           !live && (
             <Timeline
-              key={kind + (kind === "chat" ? peer?.id || 0 : "")}
+              key={
+                kind +
+                (kind === "chat"
+                  ? (peer?.group ? "g" : "u") + (peer?.id || 0)
+                  : "")
+              }
               kind={kind}
               user={user}
               revision={revision}
@@ -827,6 +946,8 @@ export default function Hall({ user, onLogout, controls }) {
           <div className="room" hidden={!live}>
             <Suspense fallback={t("در حال بارگیری…")}>
               <Live
+                user={user}
+                revision={revision}
                 key={mode ? connection : kind}
                 kind={mode ? connection : kind}
                 mode={mode}

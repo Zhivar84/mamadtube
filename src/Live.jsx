@@ -55,7 +55,197 @@ function Participant({ person }) {
   );
 }
 
-export default function Live({ kind, onMode, mode }) {
+function Watch({ host, audible, listen }) {
+  const [tracks, setTracks] = useState([]),
+    [error, setError] = useState(""),
+    [attempt, retry] = useState(0);
+  const current = useRef(null);
+  useEffect(() => {
+    let active = true;
+    const r = new Room({ adaptiveStream: true });
+    current.current = r;
+    const update = () => {
+      if (!active) return;
+      const person = r.remoteParticipants.get("u" + host.id);
+      setTracks(
+        person
+          ? [...person.trackPublications.values()]
+              .filter((p) => p.track && !p.isMuted)
+              .map((p) => p.track)
+          : [],
+      );
+    };
+    for (const event of [
+      RoomEvent.TrackSubscribed,
+      RoomEvent.TrackUnsubscribed,
+      RoomEvent.TrackMuted,
+      RoomEvent.TrackUnmuted,
+      RoomEvent.ParticipantDisconnected,
+    ])
+      r.on(event, update);
+    r.on(RoomEvent.Disconnected, () => {
+      if (active) setError(t("ارتباط قطع شد."));
+    });
+    (async () => {
+      try {
+        const { url, jwt } = await api("rtc", { mode: "watch", host: host.id });
+        if (!active) return;
+        await r.connect(url, jwt);
+        if (!active) await r.disconnect();
+        else update();
+      } catch (e) {
+        if (active) setError(e.message);
+      }
+    })();
+    return () => {
+      active = false;
+      current.current = null;
+      r.disconnect();
+    };
+  }, [host.id, attempt]);
+  return (
+    <section>
+      <div className="controls">
+        <bdi>{host.name}</bdi>
+        <button
+          className="soft"
+          aria-pressed={audible}
+          onClick={() => {
+            if (!audible)
+              current.current?.startAudio().catch((e) => setError(e.message));
+            listen(audible ? null : host.id);
+          }}
+        >
+          <Volume2 />
+          {t(audible ? "قطع صدا" : "پخش صدا")}
+        </button>
+      </div>
+      {error ? (
+        <button
+          className="soft"
+          onClick={() => {
+            setError("");
+            setTracks([]);
+            retry((v) => v + 1);
+          }}
+        >
+          {error} · {t("تلاش دوباره")}
+        </button>
+      ) : (
+        <>
+          {!tracks.some((track) => track.kind === Track.Kind.Video) && (
+            <p>{t("هنوز تصویری پخش نمی‌شود.")}</p>
+          )}
+          {tracks
+            .filter((track) => audible || track.kind === Track.Kind.Video)
+            .map((track) => (
+              <Media key={track.sid} track={track} local={false} />
+            ))}
+        </>
+      )}
+    </section>
+  );
+}
+
+function Lobby({ voice, user, revision, join, busy }) {
+  const [list, setList] = useState(null),
+    [audio, listen] = useState(null),
+    [error, setError] = useState(""),
+    [reload, retry] = useState(0);
+  useEffect(() => {
+    let active = true,
+      timer;
+    const refresh = async () => {
+      try {
+        const data = await api(voice ? "voice-rooms" : "streams");
+        if (active) {
+          setList(data.filter((item) => voice || item.id !== user.id));
+          setError("");
+          if (!voice)
+            listen((id) => (data.some((h) => h.id === id) ? id : null));
+        }
+      } catch (e) {
+        if (active) setError(e.message);
+      }
+      if (active && !voice) timer = setTimeout(refresh, 5000);
+    };
+    refresh();
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [voice, user.id, voice ? revision : 0, reload]);
+  return (
+    <>
+      <h2>{t(voice ? "اتاق صدا" : "پخش زنده")}</h2>
+      {voice ? (
+        <form
+          className="controls"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            const form = e.currentTarget;
+            try {
+              await api("voice-rooms", { name: form.elements.titleRoom.value });
+              form.reset();
+              retry((v) => v + 1);
+            } catch (e) {
+              setError(e.message);
+            }
+          }}
+        >
+          <input
+            name="titleRoom"
+            required
+            maxLength={48}
+            placeholder={t("نام اتاق صوتی")}
+          />
+          <button className="soft">+ {t("ساخت اتاق")}</button>
+        </form>
+      ) : (
+        <div className="controls">
+          <button
+            className="primary"
+            disabled={busy}
+            onClick={() => join("broadcast")}
+          >
+            {t(busy ? "در حال اتصال…" : "شروع استریم")}
+          </button>
+        </div>
+      )}
+      {error && <p role="alert">{error}</p>}
+      {!error && !list && <p>{t("در حال بارگیری…")}</p>}
+      {!voice && list?.length === 0 && (
+        <div className="empty">
+          <SectionArt kind="stream" />
+          <p>{t("پخش فعالی نیست")}</p>
+        </div>
+      )}
+      <div className="channel-wall">
+        {list?.map((item) =>
+          voice ? (
+            <button
+              key={item.id}
+              disabled={busy}
+              onClick={() => join("voice", item)}
+            >
+              <Mic /> <bdi>{item.name}</bdi> · {t("ورود به اتاق")}
+            </button>
+          ) : (
+            <Watch
+              key={item.id}
+              host={item}
+              audible={audio === item.id}
+              listen={listen}
+            />
+          ),
+        )}
+      </div>
+    </>
+  );
+}
+export default function Live({ kind, onMode, mode, user, revision }) {
+  const [channel, setChannel] = useState(null);
+  const mounted = useRef(true);
   const voice = kind === "voice";
   const [room, setRoom] = useState(null);
   const [people, setPeople] = useState([]);
@@ -65,6 +255,7 @@ export default function Live({ kind, onMode, mode }) {
   const current = useRef(null);
   useEffect(
     () => () => {
+      mounted.current = false;
       const r = current.current;
       current.current = null;
       r?.disconnect();
@@ -86,8 +277,10 @@ export default function Live({ kind, onMode, mode }) {
       setBusy(false);
     }
   }
-  async function join(choice) {
-    const { url, jwt } = await api("rtc", { mode: choice });
+  async function join(choice, item) {
+    const { url, jwt } = await api("rtc", { mode: choice, channel: item?.id });
+    if (!mounted.current) return;
+    setChannel(item);
     const r = new Room({
       adaptiveStream: true,
       dynacast: true,
@@ -173,39 +366,17 @@ export default function Live({ kind, onMode, mode }) {
   return (
     <div className="live">
       {!room ? (
-        <div className="empty">
-          <SectionArt kind={kind} />
-          <h2>{voice ? t("اتاق صدا") : t("پخش زنده")}</h2>
-          <p>
-            {voice
-              ? t("با میکروفون وارد گفت‌وگوی جمعی شو.")
-              : t("پخش دوستانت رو ببین یا دوربین و صفحه‌ات رو به اشتراک بذار.")}
-          </p>
-          <div className="controls">
-            <button
-              disabled={busy}
-              className="primary"
-              onClick={() => act(() => join(voice ? "voice" : "watch"))}
-            >
-              {busy
-                ? t("در حال اتصال…")
-                : voice
-                  ? t("ورود به اتاق")
-                  : t("تماشای پخش")}
-            </button>
-            {!voice && (
-              <button
-                disabled={busy}
-                className="soft"
-                onClick={() => act(() => join("broadcast"))}
-              >
-                {t("شروع استریم")}
-              </button>
-            )}
-          </div>
-        </div>
+        <Lobby
+          {...{ voice, user, revision, busy }}
+          join={(choice, item) => act(() => join(choice, item))}
+        />
       ) : (
         <>
+          {voice && (
+            <h2>
+              <bdi>{channel?.name}</bdi>
+            </h2>
+          )}
           <div className="controls">
             {mode !== "watch" &&
               buttons

@@ -36,16 +36,23 @@ export function ChatChoice({ peer, choose, open, unread }) {
         aria-pressed={!peer}
         onClick={() => choose(null)}
       >
-        <UsersRound />
-        {t("چت گروهی")}
+        {t("عمومی")}
       </button>
       <button
         className="channel"
-        aria-pressed={!!peer}
+        aria-pressed={!!peer?.group}
+        onClick={() => open("groups")}
+      >
+        <UsersRound />
+        {t("گروهی")}
+      </button>
+      <button
+        className="channel"
+        aria-pressed={!!peer && !peer.group}
         onClick={() => open("contacts")}
       >
         <LockKeyhole />
-        {peer ? <bdi>{peer.name}</bdi> : t("چت خصوصی")}
+        {t("خصوصی")}
         {unread > 0 && <em>{unread}</em>}
       </button>
     </div>

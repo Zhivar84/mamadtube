@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+# From a checkout run bash install.sh. The curl command installs into ./mamadtube.
+if [[ -n "${BASH_SOURCE[0]:-}" && -f "${BASH_SOURCE[0]}" ]]; then
+  cd "$(dirname "${BASH_SOURCE[0]}")"
+else
+  if [[ ! -e mamadtube ]]; then
+    if command -v git >/dev/null; then
+      git clone --depth 1 --branch main https://github.com/Zhivar84/mamadtube.git mamadtube
+    else
+      mkdir mamadtube
+      curl -fsSL https://codeload.github.com/Zhivar84/mamadtube/tar.gz/refs/heads/main | tar -xz --strip-components=1 -C mamadtube
+    fi
+  fi
+  cd mamadtube
+fi
+[[ -f setup-admin.js && -f package-lock.json ]] || { echo "Choose an empty parent directory or use a current checkout."; exit 1; }
+export PATH="$PWD/.runtime/bin:$PATH"
+if ! node -e 'process.exit(+process.versions.node.split(".")[0]>=24?0:1)' 2>/dev/null || ! command -v npm >/dev/null; then
+  case "$(uname -s)" in Linux) os=linux;; Darwin) os=darwin;; *) echo "Use Linux, macOS or WSL"; exit 1;; esac
+  case "$(uname -m)" in x86_64) arch=x64;; arm64|aarch64) arch=arm64;; *) echo "Install Node.js 24 and npm first"; exit 1;; esac
+  mkdir -p .runtime
+  (
+    cd .runtime
+    base=https://nodejs.org/dist/latest-v24.x
+    curl -fsSL "$base/SHASUMS256.txt" -o sums
+    archive=$(awk -v suffix="-$os-$arch.tar.gz" 'index($2,suffix) && $2 ~ /^node-v24\.[0-9]+\.[0-9]+-.*\.tar\.gz$/ {print $2;exit}' sums)
+    [[ -n "$archive" ]]
+    curl -fsSL "$base/$archive" -o "$archive"
+    awk -v file="$archive" '$2==file' sums > checksum
+    if command -v sha256sum >/dev/null; then sha256sum -c checksum; else shasum -a 256 -c checksum; fi
+    tar -xzf "$archive" --strip-components=1
+  )
+fi
+npm ci --include=dev --no-audit --no-fund
+npm run build
+if [[ ! -e .env ]];then cp .env.example .env;fi
+if node --env-file=.env setup-admin.js --check;then
+ echo "Existing accounts preserved."
+else
+ status=$?
+ [[ "$status" == 2 ]] || exit "$status"
+ while true;do
+   IFS= read -rs -p "رمز admin (۸ تا ۱۲۸ کاراکتر): " pass </dev/tty
+   echo
+   IFS= read -rs -p "تکرار رمز: " confirm </dev/tty
+   echo
+   if [[ "$pass" != "$confirm" ]]; then echo "رمزها یکی نیستند";continue;fi
+   if printf '%s' "$pass" | node --env-file=.env setup-admin.js;then break;else
+    status=$?
+    [[ "$status" == 3 ]] || exit "$status"
+    echo "رمز باید ۸ تا ۱۲۸ کاراکتر باشد"
+   fi
+ done
+ unset pass confirm
+fi
+if grep -qx 'LIVEKIT_URL=' .env && [[ ! -s .runtime/livekit-skipped ]];then
+  IFS= read -r -p "LiveKit URL (wss://... یا Enter برای بعد): " lkurl </dev/tty
+  if [[ -n "$lkurl" ]];then
+    [[ "$lkurl" =~ ^wss://[a-zA-Z0-9.-]+(:[0-9]+)?/?$ ]] || { echo "Invalid LiveKit URL"; exit 1; }
+    IFS= read -r -p "LiveKit API key: " lkkey </dev/tty
+    IFS= read -rs -p "LiveKit API secret: " lksecret </dev/tty
+    echo
+    [[ -n "$lkkey" && -n "$lksecret" ]] || exit 1
+    printf '%s\n%s\n%s' "$lkurl" "$lkkey" "$lksecret" | node --input-type=module -e '
+      import fs from "node:fs";
+      let env=fs.readFileSync(".env","utf8");
+      const values=fs.readFileSync(0,"utf8").split("\n");
+      for(const field of ["LIVEKIT_URL","LIVEKIT_API_KEY","LIVEKIT_API_SECRET"]){
+        const value=values.shift();
+        if(!/^[a-zA-Z0-9_+.=:/-]+$/.test(value))throw Error("Invalid LiveKit field");
+        env=env.replace(new RegExp("^"+field+"=.*$","m"),()=>field+"="+value);
+      }
+      fs.writeFileSync(".env",env,{mode:0o600});'
+    unset lkkey lksecret
+  else
+    mkdir -p .runtime
+    echo skipped > .runtime/livekit-skipped
+  fi
+fi
+node --env-file=.env -e 'console.log("MamadTube  http://localhost:"+(process.env.PORT||3000))'
+exec node --env-file=.env server.js

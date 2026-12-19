@@ -4,7 +4,29 @@
 
 [English guide](#english) · [دانلود کد آخرین نسخه](https://github.com/Zhivar84/mamadtube/archive/refs/heads/main.zip)
 
-## اجرای سریع روی کامپیوتر
+## نصب با یک دستور
+
+برای لینوکس، macOS یا WSL، در یک پوشهٔ تازه با کاربر عادی این دستور را اجرا کنید. به Bash، curl، tar و اتصال اینترنت نیاز دارید. دستور [اسکریپت نصب](./install.sh) را مستقیماً از شاخهٔ اصلی دریافت و اجرا می‌کند.
+
+```bash
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/Zhivar84/mamadtube/main/install.sh)"
+```
+
+- اسکریپت پروژه را در `mamadtube` می‌گذارد، در صورت نیاز Node.js 24 را برای x64 یا ARM64 دانلود و صحت فایل را بررسی می‌کند، وابستگی‌ها را نصب می‌کند و سایت را می‌سازد.
+- رمز دلخواه `admin` را دو بار وارد کنید. هنگام تایپ نمایش داده نمی‌شود. در نصب تازه حساب مدیر به‌صورت خودکار ایجاد می‌شود. در نصب قبلی، اطلاعات حساب‌ها و رمزها حفظ می‌شوند.
+- اگر پروژهٔ LiveKit دارید، آدرس `wss://`، کلید و رمز آن را وارد کنید. در غیر این صورت Enter بزنید و این سه مقدار را بعداً به `.env` اضافه کنید. راه‌اندازی دامنه، HTTPS و تهیهٔ سرویس LiveKit جداگانه است.
+- وقتی پیام `MamadTube listening` ظاهر شد، [سایت محلی](http://localhost:3000) را باز کنید و مستقیماً با `admin` و رمز انتخابی وارد شوید. **ثبت‌نام و کد دعوت برای مدیر در این روش لازم نیست.**
+- برای توقف از `Ctrl+C` استفاده کنید. دفعهٔ بعد از داخل پوشهٔ پروژه `bash install.sh` اجرا کنید. اگر Node روی سیستم نصب است، `npm start` هم کافی است. در صورت استفاده از نسخهٔ محلی Node، دستور `.runtime/bin/node --env-file=.env server.js` هم کار می‌کند. نصب مجدد روی پوشهٔ موجود کد جدید را دریافت نمی‌کند. برای به‌روزرسانی، راهنمای پایین را ببینید.
+
+## چت و کانال‌ها
+
+- **عمومی** برای همهٔ اعضای سایت است. **خصوصی** نام اعضا را حتی وقتی آفلاین هستند نشان می‌دهد. روی اسم هر نفر بزنید تا چت دونفره باز شود.
+- با **+** بالای چت، گروه بسازید و اعضا را انتخاب کنید. از تب **گروهی** وارد گروه شوید. سازنده می‌تواند از آیکون کنار نام گروه، افراد دیگری را اضافه کند. عضو تازه به تاریخچهٔ گروه هم دسترسی دارد.
+- با دکمهٔ شکلک، ایموجی و GIF شخصی اضافه کنید. عکس میم را هم از گیرهٔ پیوست بفرستید. برنامه برای مدت ویدیو یا حجم کل فایل سقف تعیین نمی‌کند. فضای دیسک، پهنای باند و محدودیت مرورگر یا میزبان همچنان مؤثرند.
+- در **ویس** اتاق صوتی بسازید یا به اتاق موجود بپیوندید. در **استریم** هر پخش‌کننده یک اتاق مستقل دارد. تصویر پخش‌ها کنار هم نمایش داده می‌شود. صدا در ابتدا بسته است و فقط صدای پخش انتخابی شنیده می‌شود.
+
+## نصب دستی روی کامپیوتر
+
 
 ۱. [Node.js نسخهٔ ۲۴](https://nodejs.org/en/download) و [Git](https://git-scm.com/downloads) را نصب کنید. ترمینال یا PowerShell را باز کنید و این دستورها را به‌ترتیب اجرا کنید.
 
@@ -25,13 +47,13 @@ npm start
 
 ۴. برای دعوت دوستتان از **دعوت از دوستان ← کد دعوت بساز** استفاده کنید. هر عضو می‌تواند برای یک نفر کد بسازد. هر کد فقط یک بار کار می‌کند. آدرس `localhost` روی کامپیوتر خودتان باز می‌شود. برای دسترسی از اینترنت، بخش راه‌اندازی روی سرور را ببینید.
 
-برای توقف `Ctrl+C` بزنید. دفعه‌های بعد در همان پوشه فقط `npm start` را اجرا کنید و با حساب قبلی وارد شوید. دکمهٔ مکث کنار انتخاب تم، حرکت منظره را متوقف می‌کند. اگر کاهش حرکت در سیستم روشن باشد، منظره ثابت می‌ماند.
+برای توقف `Ctrl+C` بزنید. دفعه‌های بعد در همان پوشه فقط `npm start` را اجرا کنید و با حساب قبلی وارد شوید. منظره به‌صورت خودکار حرکت می‌کند. اگر کاهش حرکت در سیستم روشن باشد، منظره ثابت می‌ماند.
 
 ## راه‌اندازی روی سرور با دامنه و HTTPS
 
 به یک سرور با فضای ذخیره‌سازی ماندگار، Node.js 24 و یک دامنه نیاز دارید. سایت یک برنامهٔ سروری است و روی GitHub Pages به‌تنهایی اجرا نمی‌شود.
 
-۱. روی سرور با یک کاربر عادی، دستورهای نصب بالا را تا پایان `npm run build` اجرا کنید. در پوشهٔ پروژه از `.env.example` یک کپی به نام `.env` بسازید. در لینوکس برای نصب تازه اجرا کنید.
+۱. روی سرور با یک کاربر عادی، دستورهای نصب دستی را تا پایان `npm run build` اجرا کنید. در پوشهٔ پروژه از `.env.example` یک کپی به نام `.env` بسازید. در لینوکس برای نصب تازه اجرا کنید.
 
 ```sh
 cp -n .env.example .env
@@ -126,13 +148,13 @@ After signing in, use the account menu at the top to change your password or sig
 
 Home sits in the middle of the floating navigation bar. It shows your device’s local time and date, online members and the three most recent group contributions. The activity list shows names, action types and times. Select an activity to open its section.
 
-The online count includes each connected member once, even with multiple tabs. Select **Online members** to see everyone. By default members see which section you have open or whether you are in a call. Turn off **Account → Share current section** to show only that you are online. This preference applies to your account in this browser. The app keeps section status in memory while connected. Turning it off leaves shared contributions visible. Use the pause control on the login or home screen to stop the landscape animation. The interface respects reduced motion preferences.
+The online count includes each connected member once, even with multiple tabs. Select **Online members** to see everyone. By default members see which section you have open or whether you are in a call. Turn off **Account → Share current section** to show only that you are online. This preference applies to your account in this browser. The app keeps section status in memory while connected. Turning it off leaves shared contributions visible. The landscape moves automatically. The interface respects reduced motion preferences.
 
-The app defaults to Persian and dark mode. Language and theme preferences stay in each browser. The landing page asks for a username and password. A session lasts seven days. The group shares one chat, a feed, a video library, files, one voice room and one live room. All members can start broadcasts. Desktop navigation floats on the left. On phones it sits below the content.
+The app defaults to Persian and dark mode. Language and theme preferences stay in each browser. The landing page asks for a username and password. A session lasts seven days. The group shares one chat, a feed, a video library, files, multiple voice rooms and a separate LiveKit room per broadcaster. All members can start broadcasts. Desktop navigation floats on the left. On phones it sits below the content.
 
 ### Chat
 
-Choose **Private chat** and a contact, or click a member on Home or their name in the group chat. Group chat and direct messages support replies, likes and attachments. Unread counts on the chat icon refer to private messages. Use the smile button for standard emoji, uploaded custom emoji or GIFs. Uploaded images stay in your library for reuse. Selecting one attaches it to the current draft. Press Send to share it.
+Use **+** to create a group with selected members. Owners can add more people, who can see earlier messages. Choose **Private** and a contact, or click a member on Home or their name in the group chat. Group chat and direct messages support replies, likes and attachments. Unread counts on the chat icon refer to private messages. Use the smile button for standard emoji, uploaded custom emoji or GIFs. Uploaded images stay in your library for reuse. Selecting one attaches it to the current draft. Press Send to share it.
 
 Direct messages, their replies and attachments are restricted by the server to the two participants. They are excluded from shared activity, videos and files. The app does not provide end-to-end encryption. The server operator can access stored messages and uploads. Back up the database before upgrading and do not run older server versions against an upgraded database, as they do not enforce private conversations.
 

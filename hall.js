@@ -1,6 +1,10 @@
 import { withMedia } from "./access.js";
 import { db, token, storage, invite } from "./database.js";
-import { AccessToken, TrackSource } from "livekit-server-sdk";
+import {
+  RoomServiceClient,
+  AccessToken,
+  TrackSource,
+} from "livekit-server-sdk";
 import express from "express";
 import {
   openSync,
@@ -63,9 +67,12 @@ export function installHall(app, bad) {
     for (const stream of events.keys())
       stream.write(stream.locals.legacyPresence ? names : message);
   }
-  function notify(sender, peer) {
+  const member = (gid, uid) =>
+    Number.isSafeInteger(gid) &&
+    db.prepare("SELECT 1 FROM members WHERE gid=? AND uid=?").get(gid, uid);
+  function notify(sender, peer, gid) {
     events.forEach(({ id }, stream) => {
-      if (peer == null || id === sender || id === peer)
+      if (gid ? member(gid, id) : peer == null || id === sender || id === peer)
         stream.write("data: changed\n\n");
     });
   }
@@ -102,10 +109,74 @@ export function installHall(app, bad) {
         .prepare(
           `SELECT e.id,e.kind,e.created,u.name
       FROM entries e JOIN users u ON e.uid=u.id
-      WHERE e.peer IS NULL ORDER BY e.id DESC LIMIT 3`,
+      WHERE e.gid IS NULL AND e.peer IS NULL ORDER BY e.id DESC LIMIT 3`,
         )
         .all(),
     );
+  });
+  app.get("/api/groups", (req, res) =>
+    res.json(
+      db
+        .prepare(
+          "SELECT c.id,c.name,c.owner FROM circles c JOIN members m ON m.gid=c.id WHERE m.uid=? ORDER BY c.id DESC",
+        )
+        .all(req.user.id),
+    ),
+  );
+  app.post("/api/groups", (req, res) => {
+    const { name, ids } = req.body || {};
+    if (
+      typeof name !== "string" ||
+      !name.trim() ||
+      name.length > 60 ||
+      !Array.isArray(ids) ||
+      ids.some(
+        (id) =>
+          !Number.isSafeInteger(id) ||
+          !db.prepare("SELECT 1 FROM users WHERE id=?").get(id),
+      )
+    )
+      return bad(res, "درخواست نامعتبر است.");
+    const owner = req.user.id;
+    db.exec("BEGIN IMMEDIATE");
+    let gid;
+    try {
+      gid = db
+        .prepare("INSERT INTO circles(name,owner) VALUES(?,?)")
+        .run(name.trim(), owner).lastInsertRowid;
+      const add = db.prepare("INSERT INTO members VALUES(?,?)");
+      for (const id of new Set([owner, ...ids])) add.run(gid, id);
+      db.exec("COMMIT");
+    } catch (e) {
+      db.exec("ROLLBACK");
+      throw e;
+    }
+    notify(owner, null, gid);
+    res.json({ id: gid, name: name.trim(), owner });
+  });
+  app.post("/api/groups/:id/add", (req, res) => {
+    const gid = Number(req.params.id),
+      { ids } = req.body || {};
+    if (
+      !Number.isSafeInteger(gid) ||
+      !db
+        .prepare("SELECT 1 FROM circles WHERE id=? AND owner=?")
+        .get(gid, req.user.id)
+    )
+      return bad(res, "پیدا نشد.", 404);
+    if (
+      !Array.isArray(ids) ||
+      ids.some(
+        (id) =>
+          !Number.isSafeInteger(id) ||
+          !db.prepare("SELECT 1 FROM users WHERE id=?").get(id),
+      )
+    )
+      return bad(res, "درخواست نامعتبر است.");
+    const add = db.prepare("INSERT OR IGNORE INTO members VALUES(?,?)");
+    for (const id of ids) add.run(gid, id);
+    notify(req.user.id, null, gid);
+    res.json({});
   });
   app.get("/api/contacts", (req, res) => {
     res.json(
@@ -196,10 +267,18 @@ export function installHall(app, bad) {
         peer === req.user.id)
     )
       return bad(res, "درخواست نامعتبر است.");
+    const gid = req.query.group === undefined ? null : Number(req.query.group);
+    if (
+      gid !== null &&
+      (kind !== "chat" || peer !== null || !member(gid, req.user.id))
+    )
+      return bad(res, "پیدا نشد.", 404);
     const scope =
-      peer === null
-        ? "e.peer IS NULL"
-        : "((e.peer=@peer AND e.uid=@uid) OR (e.peer=@uid AND e.uid=@peer))";
+      gid !== null
+        ? "e.gid=@gid"
+        : peer === null
+          ? "e.peer IS NULL AND e.gid IS NULL"
+          : "((e.peer=@peer AND e.uid=@uid) OR (e.peer=@uid AND e.uid=@peer))";
     const filter =
       kind === "files"
         ? "e.file IS NOT NULL"
@@ -210,6 +289,7 @@ export function installHall(app, bad) {
       uid: req.user.id,
       before: Number(req.query.before) || Number.MAX_SAFE_INTEGER,
     };
+    if (gid !== null) args.gid = gid;
     if (peer !== null) args.peer = peer;
     if (filter === "e.kind=@kind") args.kind = kind;
     res.json(
@@ -236,6 +316,7 @@ export function installHall(app, bad) {
       peer = null,
       art = null,
       reply = null,
+      group: gid = null,
     } = req.body || {};
     if (
       peer !== null &&
@@ -245,14 +326,22 @@ export function installHall(app, bad) {
         !db.prepare("SELECT 1 FROM users WHERE id=?").get(peer))
     )
       return bad(res, "درخواست نامعتبر است.");
+    if (
+      gid !== null &&
+      (kind !== "chat" || peer !== null || !member(gid, req.user.id))
+    )
+      return bad(res, "پیدا نشد.", 404);
     if (reply !== null) {
       const original =
         Number.isSafeInteger(reply) &&
         db
-          .prepare("SELECT uid,peer FROM entries WHERE id=? AND kind='chat'")
+          .prepare(
+            "SELECT uid,peer,gid FROM entries WHERE id=? AND kind='chat'",
+          )
           .get(reply);
       const sameThread =
         original &&
+        original.gid === gid &&
         (peer === null
           ? original.peer === null
           : (original.uid === req.user.id && original.peer === peer) ||
@@ -294,28 +383,39 @@ export function installHall(app, bad) {
       return bad(res, "فایل مناسب را انتخاب کن.");
     const r = db
       .prepare(
-        "INSERT OR IGNORE INTO entries(kind,uid,body,file,created,peer,art,reply) VALUES(?,?,?,?,?,?,?,?)",
+        "INSERT OR IGNORE INTO entries(kind,uid,body,file,created,peer,art,reply,gid) VALUES(?,?,?,?,?,?,?,?,?)",
       )
-      .run(kind, req.user.id, body.trim(), file, Date.now(), peer, art, reply);
+      .run(
+        kind,
+        req.user.id,
+        body.trim(),
+        file,
+        Date.now(),
+        peer,
+        art,
+        reply,
+        gid,
+      );
     if (!r.changes) return bad(res, "این فایل قبلاً ارسال شده.");
-    notify(req.user.id, peer);
+    notify(req.user.id, peer, gid);
     res.json({ id: r.lastInsertRowid });
   });
   app.post("/api/like/:id", (req, res) => {
     const id = Number(req.params.id);
     const entry = db
       .prepare(
-        "SELECT peer,uid FROM entries WHERE id=? AND (peer IS NULL OR uid=? OR peer=?)",
+        "SELECT peer,uid,gid FROM entries WHERE id=? AND (peer IS NULL OR uid=? OR peer=?)",
       )
       .get(id, req.user.id, req.user.id);
-    if (!entry) return bad(res, "مطلب پیدا نشد.", 404);
+    if (!entry || (entry.gid && !member(entry.gid, req.user.id)))
+      return bad(res, "مطلب پیدا نشد.", 404);
     if (
       !db
         .prepare("DELETE FROM likes WHERE entry=? AND uid=?")
         .run(id, req.user.id).changes
     )
       db.prepare("INSERT INTO likes VALUES(?,?)").run(id, req.user.id);
-    notify(entry.uid, entry.peer);
+    notify(entry.uid, entry.peer, entry.gid);
     res.json({});
   });
 
@@ -399,13 +499,57 @@ export function installHall(app, bad) {
         `SELECT f.* FROM files f WHERE f.id=@file AND f.ready=1 AND (
           (f.uid=@me AND EXISTS(SELECT 1 FROM art WHERE file=f.id))
           OR EXISTS(SELECT 1 FROM entries e WHERE (e.file=f.id OR e.art=f.id)
-          AND (e.peer IS NULL OR e.uid=@me OR e.peer=@me)))`,
+          AND (e.gid IS NULL OR EXISTS(SELECT 1 FROM members WHERE gid=e.gid AND uid=@me)) AND (e.peer IS NULL OR e.uid=@me OR e.peer=@me)))`,
       )
       .get({ file: req.params.id, me: req.user.id });
     if (!f) return bad(res, "فایل پیدا نشد.", 404);
     res.set("Content-Security-Policy", "default-src 'none'; sandbox");
     if (!playable.has(f.mime) || req.query.download) res.attachment(f.filename);
     res.type(f.mime).sendFile(diskPath(f.id));
+  });
+  app.get("/api/voice-rooms", (req, res) =>
+    res.json(db.prepare("SELECT * FROM voiceRooms ORDER BY id").all()),
+  );
+  app.post("/api/voice-rooms", (req, res) => {
+    const name = req.body?.name;
+    if (typeof name !== "string" || !name.trim() || name.length > 48)
+      return bad(res, "درخواست نامعتبر است.");
+    if (
+      !db
+        .prepare("INSERT OR IGNORE INTO voiceRooms(name) VALUES(?)")
+        .run(name.trim()).changes
+    )
+      return bad(res, "این نام قبلاً انتخاب شده.");
+    notify();
+    res.json({});
+  });
+  app.get("/api/streams", async (req, res) => {
+    const {
+      LIVEKIT_URL: url,
+      LIVEKIT_API_KEY: key,
+      LIVEKIT_API_SECRET: secret,
+    } = process.env;
+    if (!url || !key || !secret) return res.json([]);
+    const client = new RoomServiceClient(
+      url.replace(/^ws/, "http"),
+      key,
+      secret,
+    );
+    const rooms = (await client.listRooms()).filter((r) =>
+      /^mamadtube-live-[0-9]+$/.test(r.name),
+    );
+    const hosts = await Promise.all(
+      rooms.map(async (r) => {
+        const id = Number(r.name.split("-").at(-1));
+        const participants = await client
+          .listParticipants(r.name)
+          .catch(() => []);
+        return participants.some((p) => p.identity === "u" + id)
+          ? db.prepare("SELECT id,name FROM users WHERE id=?").get(id)
+          : null;
+      }),
+    );
+    res.json(hosts.filter(Boolean));
   });
   app.post("/api/rtc", (req, res, next) => {
     const {
@@ -422,13 +566,27 @@ export function installHall(app, bad) {
     const { mode } = req.body || {};
     if (!["voice", "watch", "broadcast"].includes(mode))
       return bad(res, "نوع اتصال معتبر نیست.");
+    const roomId =
+      mode === "broadcast"
+        ? req.user.id
+        : mode === "watch"
+          ? req.body.host
+          : (req.body.channel ?? 1);
+    const table = mode === "voice" ? "voiceRooms" : "users";
+    if (
+      !Number.isSafeInteger(roomId) ||
+      !db.prepare("SELECT 1 FROM " + table + " WHERE id=?").get(roomId) ||
+      (mode === "watch" && roomId === req.user.id)
+    )
+      return bad(res, "درخواست نامعتبر است.");
     const access = new AccessToken(key, secret, {
       identity: "u" + req.user.id,
       name: req.user.name,
       ttl: "10m",
     });
     access.addGrant({
-      room: mode === "voice" ? "mamadtube-voice" : "mamadtube-live",
+      room:
+        (mode === "voice" ? "mamadtube-voice-" : "mamadtube-live-") + roomId,
       roomJoin: true,
       canPublish: mode !== "watch",
       canSubscribe: true,

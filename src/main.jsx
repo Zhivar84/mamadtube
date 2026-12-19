@@ -4,8 +4,6 @@ import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import {
   Languages,
-  Play,
-  Pause,
   Moon,
   Sun,
   Eye,
@@ -162,13 +160,6 @@ function App() {
   const [lang, setLang] = useState(initialLang);
   const [theme, setTheme] = useState(initialTheme);
   const dark = theme === "dark";
-  const [paused, setPaused] = useState(
-    () => storage.getItem("mt-motion") === "paused",
-  );
-  useEffect(() => {
-    document.documentElement.dataset.motion = paused ? "paused" : "running";
-  }, [paused]);
-  const motionLabel = t(paused ? "ادامهٔ حرکت پس‌زمینه" : "توقف حرکت پس‌زمینه");
   function update(l, h) {
     function apply() {
       applyPrefs(l, h);
@@ -194,18 +185,6 @@ function App() {
       >
         <Languages />
         <span>{lang === "en" ? "فارسی" : "English"}</span>
-      </button>
-      <button
-        type="button"
-        className="motion"
-        title={motionLabel}
-        aria-label={motionLabel}
-        onClick={() => {
-          storage.setItem("mt-motion", paused ? "running" : "paused");
-          setPaused(!paused);
-        }}
-      >
-        {paused ? <Play /> : <Pause />}
       </button>
       <button
         className="theme"

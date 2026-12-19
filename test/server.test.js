@@ -177,8 +177,16 @@ test(
       env.LIVEKIT_API_SECRET,
     );
     for (const mode of ["voice", "watch", "broadcast"]) {
-      const { jwt } = await (await request("rtc", { mode }, cookie)).json();
+      const { jwt } = await (
+        await request("rtc", { mode, host: 2 }, cookie)
+      ).json();
       const { video } = await verify.verify(jwt);
+      assert.equal(
+        video.room,
+        mode === "voice"
+          ? "mamadtube-voice-1"
+          : "mamadtube-live-" + (mode === "watch" ? 2 : 1),
+      );
       assert.equal(video.canPublish, mode !== "watch");
       if (mode === "voice")
         assert.deepEqual(video.canPublishSources, ["microphone"]);
@@ -186,6 +194,59 @@ test(
     // Every contact sees only their own private thread, including attachments.
     const outsider = third.headers.get("set-cookie").split(";")[0];
     const get = async (path, as) => (await request(path, undefined, as)).json();
+    const g = await (
+      await request("groups", { name: "Team", ids: [2] }, cookie)
+    ).json();
+    assert.equal((await get("groups", guest))[0].id, g.id);
+    assert.deepEqual(await get("groups", outsider), []);
+    const teamMsg = await (
+      await request("items/chat", { group: g.id, body: "team" }, guest)
+    ).json();
+    assert.equal(
+      (await get("items/chat?group=" + g.id, cookie))[0].body,
+      "team",
+    );
+    assert.equal(
+      (await request("items/chat?group=" + g.id, undefined, outsider)).status,
+      404,
+    );
+    assert.equal(
+      (await request("items/chat", { group: g.id, body: "x" }, outsider))
+        .status,
+      404,
+    );
+    assert.equal(
+      (await request("items/chat", { reply: teamMsg.id, body: "x" }, guest))
+        .status,
+      400,
+    );
+    assert.equal(
+      (await request("like/" + teamMsg.id, {}, outsider)).status,
+      404,
+    );
+    assert.ok(
+      !(await get("items/chat", cookie)).some((e) => e.id === teamMsg.id),
+    );
+    await request("voice-rooms", { name: "Gaming" }, guest);
+    const secondVoice = await (
+      await request("rtc", { mode: "voice", channel: 2 }, cookie)
+    ).json();
+    assert.equal(
+      (await verify.verify(secondVoice.jwt)).video.room,
+      "mamadtube-voice-2",
+    );
+    assert.equal(
+      (await request("groups/" + g.id + "/add", { ids: [3] }, guest)).status,
+      404,
+    );
+    assert.equal(
+      (await request("groups/" + g.id + "/add", { ids: [3] }, cookie)).status,
+      200,
+    );
+    assert.equal(
+      (await get("items/chat?group=" + g.id, outsider))[0].id,
+      teamMsg.id,
+    );
     const beforePrivate = await recent();
     const upload = async (mime, bytes) => {
       const meta = await (

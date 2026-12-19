@@ -225,3 +225,91 @@ button.member:hover strong {
 [dir="rtl"] .reply svg {
   transform: scaleX(-1);
 }
+.sheet .pick-member input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+  margin: 0;
+}
+.sheet .action bdi,
+.thread-title bdi {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.home .new-chat {
+  background: #e11b39;
+  color: white;
+  flex: none;
+  width: 36px;
+  height: 36px;
+}
+.thread-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  align-self: center;
+  font-size: 14px;
+  color: var(--dim);
+}
+.thread-title svg {
+  width: 15px;
+}
+@media (max-width: 390px) {
+  .conversation .channel {
+    padding: 7px 5px;
+    font-size: 12px;
+    gap: 2px;
+  }
+  .conversation {
+    padding: 2px;
+  }
+  .section-title:has(.conversation) {
+    gap: 3px;
+    width: calc(100% - 14px);
+  }
+}
+.channel-wall {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr));
+  gap: 16px;
+  width: 100%;
+}
+.channel-wall section,
+.channel-wall > button {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  overflow: hidden;
+  padding: 14px;
+  min-width: 0;
+}
+.channel-wall video {
+  width: 100%;
+  max-height: 46vh;
+  object-fit: contain;
+  background: #080911;
+  border-radius: 12px;
+}
+.channel-wall .controls {
+  gap: 7px;
+  margin: 6px 0;
+}
+.channel-wall .controls bdi {
+  margin-inline-end: auto;
+  overflow-wrap: anywhere;
+}
+.live input {
+  background: var(--panel);
+  border-radius: 13px;
+  padding: 12px;
+}
+
+.thread-info {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+.thread-info button:last-child {
+  color: var(--accent);
+}

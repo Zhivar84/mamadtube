@@ -46,3 +46,12 @@ db.exec(`
  CREATE INDEX IF NOT EXISTS inbox ON entries(peer,uid,id);
  CREATE INDEX IF NOT EXISTS shared_art ON entries(art);
 `);
+db.exec(`
+CREATE TABLE IF NOT EXISTS circles(id INTEGER PRIMARY KEY,name TEXT NOT NULL,owner INTEGER REFERENCES users(id));
+CREATE TABLE IF NOT EXISTS members(gid INTEGER REFERENCES circles(id),uid INTEGER REFERENCES users(id),PRIMARY KEY(gid,uid));
+CREATE TABLE IF NOT EXISTS voiceRooms(id INTEGER PRIMARY KEY,name TEXT UNIQUE NOT NULL);
+INSERT OR IGNORE INTO voiceRooms VALUES(1,'Lobby');
+`);
+if (!fields.some((f) => f.name === "gid"))
+  db.exec("ALTER TABLE entries ADD COLUMN gid INTEGER REFERENCES circles(id)");
+db.exec("CREATE INDEX IF NOT EXISTS circle_messages ON entries(gid,id)");

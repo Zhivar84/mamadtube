@@ -422,36 +422,6 @@ html .scenic .clock {
   .terrain::after {
     animation: glow 3.6s ease-in-out infinite alternate;
   }
-  html:not([data-motion="running"]) .scenery :is(.sweep, i),
-  html:not([data-motion="running"]) .terrain::before,
-  html:not([data-motion="running"]) .terrain::after {
-    animation-play-state: paused;
-  }
-}
-.prefs .motion {
-  width: 40px;
-  padding: 0;
-}
-.mast .prefs .motion {
-  width: 42px;
-}
-.interior .motion {
-  display: none;
-}
-@media (prefers-reduced-motion: reduce) {
-  .prefs .motion {
-    display: none;
-  }
-}
-@media (max-width: 740px) {
-  .prefs .motion {
-    width: 36px;
-  }
-}
-@media (max-width: 650px) {
-  .mast .prefs .motion {
-    width: 37px;
-  }
 }
 @media (max-width: 435px) {
   .mast .prefs .language span,
