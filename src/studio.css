@@ -1,0 +1,139 @@
+.live,
+.desk > *,
+.studio,
+.player,
+.room {
+  min-width: 0;
+}
+.studio {
+  container-type: inline-size;
+}
+.channel-wall > .viewer:has(.theater) {
+  grid-column: 1/-1;
+}
+.live:has(.theater) .channel-wall {
+  display: flex;
+  flex-direction: column;
+}
+.viewer:has(.theater) {
+  order: -1;
+}
+.tools,
+.livechat form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.tools {
+  justify-content: center;
+  padding-block: 10px;
+  font-size: 0.82rem;
+}
+.tools button,
+.tools select,
+.live select.quality {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  background: var(--panel);
+  color: inherit;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 8px;
+  font: inherit;
+  cursor: pointer;
+}
+.tools svg {
+  width: 17px;
+  height: 17px;
+}
+.tools button[aria-pressed="true"],
+.tools button:hover,
+.tools .offtarget {
+  color: var(--accent);
+  border-color: currentColor;
+}
+.tools input[type="range"] {
+  width: 88px;
+  padding: 0;
+  accent-color: var(--accent);
+}
+.live select option {
+  background: Canvas;
+  color: CanvasText;
+}
+.player video {
+  width: 100%;
+  display: block;
+  background: #080911;
+  object-fit: contain;
+  max-height: 52vh;
+  border-radius: 14px;
+}
+.theater .player video {
+  height: 72vh;
+  max-height: 72vh;
+}
+.player video:fullscreen {
+  height: 100vh;
+  max-height: none;
+}
+.desk {
+  display: grid;
+  gap: 12px;
+}
+.livechat:not([hidden]) {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  height: clamp(240px, 45vh, 510px);
+  text-align: start;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 12px;
+  background: var(--panel);
+}
+.livechat [role="log"] {
+  overflow: auto;
+  overflow-wrap: anywhere;
+  padding-block: 10px;
+  font-size: 0.9rem;
+}
+.livechat [role="log"] bdi {
+  color: var(--accent);
+}
+.livechat [role="log"] img {
+  max-width: 100%;
+  max-height: 100px;
+  display: block;
+}
+.livechat form {
+  flex-wrap: nowrap;
+  gap: 2px;
+}
+.livechat form input:not([type="file"]) {
+  min-width: 0;
+  width: 0;
+  flex: 1;
+}
+@container (min-width:740px) {
+  .desk.split {
+    grid-template-columns: minmax(0, 1fr) 265px;
+  }
+}
+.home .room:has(.studio) {
+  width: min(100%, 1180px);
+}
+.home .room:has(.theater) {
+  width: 100%;
+}
+.studio .tools output {
+  font-variant-numeric: tabular-nums;
+}
+.studio .tools button:disabled {
+  opacity: 0.5;
+  cursor: progress;
+}
+.livechat .picker input[type="file"] {
+  display: none;
+}

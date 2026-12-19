@@ -503,15 +503,44 @@ export function installHall(app, bad) {
       }
     }
   }, 3600000).unref();
+  // Stream chat travels over the SFU. Share only explicitly selected library art.
+  const sharedArt = new Map();
+  setInterval(() => {
+    for (const [id, until] of sharedArt)
+      if (until <= Date.now()) sharedArt.delete(id);
+  }, 60000).unref();
+  app.post("/api/live-art", (req, res) => {
+    const id = req.body?.art;
+    if (
+      typeof id !== "string" ||
+      !db
+        .prepare(
+          "SELECT 1 FROM files f JOIN art a ON a.file=f.id WHERE f.id=? AND f.uid=?",
+        )
+        .get(id, req.user.id)
+    )
+      return bad(res, "فایل پیدا نشد.", 404);
+    sharedArt.set(id, Date.now() + 3600000);
+    res.json({ art: id });
+  });
+  app.get("/api/live-art/:id", (req, res) => {
+    if (!(sharedArt.get(req.params.id) > Date.now()))
+      return bad(res, "فایل پیدا نشد.", 404);
+    res.json(withMedia(req, { art: req.params.id }));
+  });
   app.get("/api/file/:id", (req, res) => {
     const f = db
       .prepare(
         `SELECT f.* FROM files f WHERE f.id=@file AND f.ready=1 AND (
-          (f.uid=@me AND EXISTS(SELECT 1 FROM art WHERE file=f.id))
+          ((f.uid=@me OR @shared=1) AND EXISTS(SELECT 1 FROM art WHERE file=f.id))
           OR EXISTS(SELECT 1 FROM entries e WHERE (e.file=f.id OR e.art=f.id)
           AND (e.gid IS NULL OR EXISTS(SELECT 1 FROM members WHERE gid=e.gid AND uid=@me)) AND (e.peer IS NULL OR e.uid=@me OR e.peer=@me)))`,
       )
-      .get({ file: req.params.id, me: req.user.id });
+      .get({
+        file: req.params.id,
+        me: req.user.id,
+        shared: Number(sharedArt.get(req.params.id) > Date.now()),
+      });
     if (!f) return bad(res, "فایل پیدا نشد.", 404);
     res.set("Content-Security-Policy", "default-src 'none'; sandbox");
     if (!playable.has(f.mime) || req.query.download) res.attachment(f.filename);
@@ -533,15 +562,18 @@ export function installHall(app, bad) {
     notify();
     res.json({});
   });
-  app.get("/api/streams", async (req, res) => {
+  // All open lobbies poll the same SFU. Share discovery, never media or grants.
+  let discovery,
+    validUntil = 0;
+  async function discover() {
     const {
       LIVEKIT_URL: url,
       LIVEKIT_API_KEY: key,
       LIVEKIT_API_SECRET: secret,
     } = process.env;
-    if (!url || !key || !secret) return res.json([]);
+    if (!url || !key || !secret) return [];
     const client = new RoomServiceClient(
-      url.replace(/^ws/, "http"),
+      process.env.LIVEKIT_INTERNAL_URL || url.replace(/^ws/, "http"),
       key,
       secret,
     );
@@ -551,15 +583,22 @@ export function installHall(app, bad) {
     const hosts = await Promise.all(
       rooms.map(async (r) => {
         const id = Number(r.name.split("-").at(-1));
-        const participants = await client
-          .listParticipants(r.name)
-          .catch(() => []);
+        const participants = await client.listParticipants(r.name);
         return participants.some((p) => p.identity === "u" + id)
           ? db.prepare("SELECT id,name FROM users WHERE id=?").get(id)
           : null;
       }),
     );
-    res.json(hosts.filter(Boolean));
+    return hosts.filter(Boolean);
+  }
+  app.get("/api/streams", async (req, res) => {
+    if (!discovery || Date.now() > validUntil) {
+      validUntil = Infinity;
+      discovery = discover().finally(() => {
+        validUntil = Date.now() + 1000;
+      });
+    }
+    res.json(await discovery);
   });
   app.post("/api/rtc", (req, res, next) => {
     const {
@@ -600,7 +639,7 @@ export function installHall(app, bad) {
       roomJoin: true,
       canPublish: mode !== "watch",
       canSubscribe: true,
-      canPublishData: false,
+      canPublishData: mode !== "voice",
       ...(mode === "voice"
         ? { canPublishSources: [TrackSource.MICROPHONE] }
         : {}),

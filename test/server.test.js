@@ -188,6 +188,7 @@ test(
           : "mamadtube-live-" + (mode === "watch" ? 2 : 1),
       );
       assert.equal(video.canPublish, mode !== "watch");
+      assert.equal(video.canPublishData, mode !== "voice");
       if (mode === "voice")
         assert.deepEqual(video.canPublishSources, ["microphone"]);
     }
@@ -378,6 +379,17 @@ test(
       404,
     );
     assert.deepEqual(await recent(), beforePrivate);
+    assert.equal((await request("live-art", { art: gif }, guest)).status, 404);
+    assert.equal(
+      (await request("live-art/" + gif, undefined, outsider)).status,
+      404,
+    );
+    assert.equal((await request("live-art", { art: gif }, cookie)).status, 200);
+    assert.equal((await get("live-art/" + gif, outsider)).art, gif);
+    assert.equal(
+      (await request("file/" + gif, undefined, outsider)).status,
+      200,
+    );
     // Verify both login modes and the one-use handshake.
     for (const cookies of [true, false]) {
       const login = await request("login", credentials, "", {

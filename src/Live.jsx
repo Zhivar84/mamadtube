@@ -1,12 +1,6 @@
 import { t, isEnglish } from "./i18n";
 import React, { useEffect, useRef, useState } from "react";
-import {
-  Room,
-  RoomEvent,
-  Track,
-  VideoPresets,
-  AudioPresets,
-} from "livekit-client";
+import { Room, RoomEvent, Track, AudioPresets } from "livekit-client";
 import {
   Mic,
   MicOff,
@@ -18,6 +12,8 @@ import {
   Volume2,
 } from "lucide-react";
 import { api } from "./api";
+import { Studio } from "./Studio";
+import { profiles, captureVideo, publishVideo, stopVideo } from "./quality";
 import { SectionArt } from "./SectionArt";
 
 function Media({ track, local }) {
@@ -62,20 +58,21 @@ function Watch({ host, audible, listen }) {
   const current = useRef(null);
   useEffect(() => {
     let active = true;
-    const r = new Room({ adaptiveStream: true });
+    const r = new Room({ adaptiveStream: false });
     current.current = r;
     const update = () => {
       if (!active) return;
       const person = r.remoteParticipants.get("u" + host.id);
       setTracks(
         person
-          ? [...person.trackPublications.values()]
-              .filter((p) => p.track && !p.isMuted)
-              .map((p) => p.track)
+          ? [...person.trackPublications.values()].filter(
+              (p) => p.track && !p.isMuted,
+            )
           : [],
       );
     };
     for (const event of [
+      RoomEvent.Reconnected,
       RoomEvent.TrackSubscribed,
       RoomEvent.TrackUnsubscribed,
       RoomEvent.TrackMuted,
@@ -84,7 +81,10 @@ function Watch({ host, audible, listen }) {
     ])
       r.on(event, update);
     r.on(RoomEvent.Disconnected, () => {
-      if (active) setError(t("ارتباط قطع شد."));
+      if (active) {
+        setTracks([]);
+        setError(t("ارتباط قطع شد."));
+      }
     });
     (async () => {
       try {
@@ -104,7 +104,7 @@ function Watch({ host, audible, listen }) {
     };
   }, [host.id, attempt]);
   return (
-    <section>
+    <section className="viewer">
       <div className="controls">
         <bdi>{host.name}</bdi>
         <button
@@ -136,11 +136,16 @@ function Watch({ host, audible, listen }) {
           {!tracks.some((track) => track.kind === Track.Kind.Video) && (
             <p>{t("هنوز تصویری پخش نمی‌شود.")}</p>
           )}
-          {tracks
-            .filter((track) => audible || track.kind === Track.Kind.Video)
-            .map((track) => (
-              <Media key={track.sid} track={track} local={false} />
-            ))}
+          {current.current && (
+            <Studio room={current.current} pubs={tracks} audible={audible}>
+              {audible &&
+                tracks
+                  .filter((p) => p.kind === "audio")
+                  .map((p) => (
+                    <Media key={p.trackSid} track={p.track} local={false} />
+                  ))}
+            </Studio>
+          )}
         </>
       )}
     </section>
@@ -244,6 +249,7 @@ function Lobby({ voice, user, revision, join, busy }) {
   );
 }
 export default function Live({ kind, onMode, mode, user, revision }) {
+  const [quality, setQuality] = useState("Auto");
   const [channel, setChannel] = useState(null);
   const mounted = useRef(true);
   const voice = kind === "voice";
@@ -269,9 +275,13 @@ export default function Live({ kind, onMode, mode, user, revision }) {
       await fn();
     } catch (e) {
       setError(
-        e.name === "NotAllowedError"
-          ? t("دسترسی به دوربین، میکروفون یا صفحه داده نشد.")
-          : e.message || t("ارتباط قطع شد."),
+        e.name === "OverconstrainedError"
+          ? isEnglish()
+            ? "Source cannot provide this quality. Select Auto."
+            : "این کیفیت روی دستگاه در دسترس نیست. Auto رو امتحان کن."
+          : e.name === "NotAllowedError"
+            ? t("دسترسی به دوربین، میکروفون یا صفحه داده نشد.")
+            : e.message || t("ارتباط قطع شد."),
       );
     } finally {
       setBusy(false);
@@ -283,15 +293,13 @@ export default function Live({ kind, onMode, mode, user, revision }) {
     setChannel(item);
     const r = new Room({
       adaptiveStream: true,
-      dynacast: true,
-      videoCaptureDefaults: { resolution: VideoPresets.h720.resolution },
+      dynacast: false,
+
       audioCaptureDefaults: { echoCancellation: true, noiseSuppression: true },
       publishDefaults: {
         audioPreset: AudioPresets.speech,
         dtx: true,
         simulcast: true,
-        videoEncoding: { maxBitrate: 1500000, maxFramerate: 25 },
-        screenShareEncoding: { maxBitrate: 2000000, maxFramerate: 15 },
       },
     });
     current.current = r;
@@ -319,6 +327,7 @@ export default function Live({ kind, onMode, mode, user, revision }) {
       if (current.current === r) {
         current.current = null;
         setRoom(null);
+        setBlocked(false);
         setPeople([]);
         onMode(null);
       }
@@ -340,6 +349,26 @@ export default function Live({ kind, onMode, mode, user, revision }) {
     }
   }
   const me = room?.localParticipant;
+  async function changeQuality(value) {
+    // Keep the existing broadcast if the picker is cancelled or constraints fail.
+    const screens = [true, false].filter((screen) =>
+      screen ? me.isScreenShareEnabled : me.isCameraEnabled,
+    );
+    const pending = new Map();
+    try {
+      for (const screen of screens)
+        pending.set(screen, await captureVideo(screen, value));
+      for (const screen of screens) {
+        await stopVideo(me, screen);
+        await publishVideo(room, screen, value, pending.get(screen));
+        pending.delete(screen);
+      }
+      setQuality(value);
+    } finally {
+      for (const media of pending.values())
+        media.getTracks().forEach((track) => track.stop());
+    }
+  }
   const buttons = [
     [
       me?.isMicrophoneEnabled,
@@ -353,14 +382,16 @@ export default function Live({ kind, onMode, mode, user, revision }) {
       Video,
       VideoOff,
       t("دوربین"),
-      (enabled) => me.setCameraEnabled(enabled),
+      (enabled) =>
+        enabled ? publishVideo(room, false, quality) : stopVideo(me, false),
     ],
     [
       me?.isScreenShareEnabled,
       ScreenShare,
       ScreenShareOff,
       t("اشتراک صفحه"),
-      (enabled) => me.setScreenShareEnabled(enabled, { audio: true }),
+      (enabled) =>
+        enabled ? publishVideo(room, true, quality) : stopVideo(me, true),
     ],
   ];
   return (
@@ -378,6 +409,20 @@ export default function Live({ kind, onMode, mode, user, revision }) {
             </h2>
           )}
           <div className="controls">
+            {!voice && (
+              <select
+                className="soft quality"
+                aria-label={isEnglish() ? "Stream quality" : "کیفیت پخش"}
+                disabled={busy}
+                value={quality}
+                onChange={(e) => act(() => changeQuality(e.target.value))}
+              >
+                <option>Auto</option>
+                {Object.keys(profiles).map((q) => (
+                  <option key={q}>{q}</option>
+                ))}
+              </select>
+            )}
             {mode !== "watch" &&
               buttons
                 .slice(0, voice ? 1 : 3)
@@ -412,24 +457,22 @@ export default function Live({ kind, onMode, mode, user, revision }) {
             !me?.isScreenShareEnabled && (
               <p>{t("برای پخش تصویر، دوربین یا اشتراک صفحه رو روشن کن.")}</p>
             )}
-          {mode === "watch" &&
-            !people.some(
-              (p) => p.isCameraEnabled || p.isScreenShareEnabled,
-            ) && <p>{t("هنوز تصویری پخش نمی‌شود.")}</p>}
-          <div className="people">
-            {people
-              .filter(
-                (p) =>
-                  mode === "voice" ||
-                  (p.isLocal && mode === "broadcast") ||
-                  p.isCameraEnabled ||
-                  p.isScreenShareEnabled ||
-                  p.isMicrophoneEnabled,
-              )
-              .map((person) => (
+          {!voice && (
+            <Studio
+              room={room}
+              local
+              pubs={[...me.trackPublications.values()].filter(
+                (p) => p.track && !p.isMuted,
+              )}
+            />
+          )}
+          {voice && (
+            <div className="people">
+              {people.map((person) => (
                 <Participant key={person.identity} person={person} />
               ))}
-          </div>
+            </div>
+          )}
         </>
       )}
       {error && <div role="alert">{error}</div>}

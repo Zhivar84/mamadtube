@@ -55,9 +55,17 @@ else
  done
  unset pass confirm
 fi
-if grep -qx 'LIVEKIT_URL=' .env && [[ ! -s .runtime/livekit-skipped ]];then
-  IFS= read -r -p "LiveKit URL (wss://... یا Enter برای بعد): " lkurl </dev/tty
-  if [[ -n "$lkurl" ]];then
+mkdir -p .runtime
+if [[ ! -s .runtime/domain ]];then
+ node ports.js app
+ unset PORT
+fi
+if grep -qx 'LIVEKIT_URL=' .env;then
+  IFS= read -r -p "LiveKit Cloud (wss://...)، برای نصب شخصی روی لینوکس با دامنه self، برای بعد Enter: " lkurl </dev/tty
+  if [[ "$lkurl" == self ]];then
+    touch .runtime/self
+  elif [[ -n "$lkurl" ]];then
+    if [[ -e .runtime/self ]];then mv .runtime/self .runtime/self.disabled;fi
     [[ "$lkurl" =~ ^wss://[a-zA-Z0-9.-]+(:[0-9]+)?/?$ ]] || { echo "Invalid LiveKit URL"; exit 1; }
     IFS= read -r -p "LiveKit API key: " lkkey </dev/tty
     IFS= read -rs -p "LiveKit API secret: " lksecret </dev/tty
@@ -74,13 +82,21 @@ if grep -qx 'LIVEKIT_URL=' .env && [[ ! -s .runtime/livekit-skipped ]];then
       }
       fs.writeFileSync(".env",env,{mode:0o600});'
     unset lkkey lksecret
-  else
-    mkdir -p .runtime
-    echo skipped > .runtime/livekit-skipped
+    if ! node --env-file=.env --input-type=module -e '
+      import {RoomServiceClient} from "livekit-server-sdk"
+      const e=process.env
+      try{await new RoomServiceClient(e.LIVEKIT_URL.replace(/^wss:/,"https:"),e.LIVEKIT_API_KEY,e.LIVEKIT_API_SECRET).listRooms()}catch{process.exit(1)}';then
+      echo "اتصال به LiveKit تأیید نشد. آدرس و کلیدها رو در .env بررسی کن. بقیهٔ سایت اجرا می‌شه."
+    fi
+
   fi
 fi
 if [[ -s .runtime/domain ]];then
   exec bash domain.sh "$(cat .runtime/domain)"
+fi
+if [[ -f .runtime/self ]];then
+  IFS= read -r -p "دامنه سایت برای نصب LiveKit (tube.example.com): " domain </dev/tty
+  exec bash domain.sh "$domain"
 fi
 IFS= read -r -p "دامنه و HTTPS خودکار روی سرور لینوکس می‌خوای؟ [y/N] " answer </dev/tty
 case "$answer" in
