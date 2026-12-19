@@ -720,6 +720,40 @@ test(
       (await req("rtc", { mode: "voice", channel: 999 }, aCookie)).status,
       400,
     );
+    assert.equal(
+      (await req("rtc", { mode: "voice", channel: 999 }, aCookie)).status,
+      400,
+    );
+    // Named multi-channel LiveKit rooms are isolated from each other and from personal/voice rooms
+    const liveList0 = await (await req("live-rooms", undefined, aCookie)).json();
+    assert.equal(liveList0[0].id, 1);
+    const ch2 = await (
+      await req("live-rooms", { name: "Cinema" }, aCookie)
+    ).json();
+    assert.equal(ch2.name, "Cinema");
+    const ch1Pub = await verify.verify(
+      (await (await req("rtc", { mode: "broadcast", channel: 1 }, aCookie)).json()).jwt,
+    );
+    const ch2Pub = await verify.verify(
+      (await (await req("rtc", { mode: "broadcast", channel: ch2.id }, bCookie)).json()).jwt,
+    );
+    const ch1Watch = await verify.verify(
+      (await (await req("rtc", { mode: "watch", channel: 1 }, cCookie)).json()).jwt,
+    );
+    const ch2Watch = await verify.verify(
+      (await (await req("rtc", { mode: "watch", channel: ch2.id }, cCookie)).json()).jwt,
+    );
+    assert.equal(ch1Pub.video.room, "mamadtube-channel-1");
+    assert.equal(ch2Pub.video.room, "mamadtube-channel-" + ch2.id);
+    assert.equal(ch1Watch.video.room, "mamadtube-channel-1");
+    assert.equal(ch2Watch.video.room, "mamadtube-channel-" + ch2.id);
+    assert.equal(ch1Pub.sub, "u1-p");
+    assert.equal(ch1Watch.video.canPublish, false);
+    assert.equal(ch1Watch.video.canSubscribe, true);
+    assert.equal(
+      (await req("rtc", { mode: "watch", channel: 999 }, cCookie)).status,
+      400,
+    );
     // Discovery endpoint handles unreachable SFU cleanly with 503 instead of 500
     const streamsRes = await req("streams", undefined, aCookie);
     assert.equal(streamsRes.status, 503);

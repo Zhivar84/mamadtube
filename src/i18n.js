@@ -256,6 +256,22 @@ const english = {
   "خروج از گروه": "Leave group",
   "سازندهٔ گروه نمی‌تواند گروه را ترک کند.":
     "The group owner cannot leave the group.",
+  "نویزگیر": "Noise filter",
+  "خاموش": "Off",
+  "معمولی": "Standard",
+  "قوی": "Strong",
+  "نام کانال پخش": "Live channel name",
+  "ساخت کانال": "Create channel",
+  "کانال‌های پخش": "Live channels",
+  "پخش‌های شخصی": "Personal streams",
+  "شروع پخش در کانال": "Go live here",
+  "تماشا": "Watch",
+  "در حال تماشا": "Watching",
+  "زنده": "Live",
+  "پخش‌کننده": "live",
+  "شروع استریم شخصی": "Personal stream",
+  "برای تماشا یک کانال انتخاب کن یا خودت پخش را شروع کن.":
+    "Pick a channel to watch or start your own broadcast.",
 };
 export const isEnglish = () => document.documentElement.lang === "en";
 export const t = (value) => (isEnglish() ? (english[value] ?? value) : value);

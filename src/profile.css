@@ -483,3 +483,85 @@
   width: 14px;
   height: 14px;
 }
+.voice-bars {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  height: 22px;
+}
+.voice-bars i {
+  display: block;
+  width: 4px;
+  height: 100%;
+  border-radius: 99px;
+  background: var(--dim);
+  transform-origin: center;
+  transform: scaleY(0.16);
+  opacity: 0.45;
+  transition:
+    background 0.15s,
+    opacity 0.15s;
+}
+.voice-bars.on i {
+  background: #32dfa1;
+  opacity: 1;
+}
+.voice-bars.compact {
+  height: 16px;
+  gap: 2px;
+}
+.voice-bars.compact i {
+  width: 2.5px;
+}
+.noise-select {
+  gap: 6px;
+  cursor: pointer;
+}
+.noise-select select {
+  background: transparent;
+  color: inherit;
+  border: 0;
+  outline: none;
+  font: inherit;
+  cursor: pointer;
+}
+.noise-select svg {
+  color: #32dfa1;
+}
+[data-theme="light"] .noise-select svg {
+  color: #087854;
+}
+.live-section {
+  display: grid;
+  gap: 10px;
+  text-align: start;
+}
+.live-section h3 {
+  font-size: 15px;
+  font-weight: 650;
+  color: var(--dim);
+  padding-inline: 4px;
+}
+.live-channel-card {
+  gap: 12px;
+}
+.live-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: auto;
+}
+.live-card-actions button {
+  flex: 1;
+  min-width: 110px;
+  font-size: 13px;
+  min-height: 40px;
+  padding: 6px 12px;
+}
+.watching-wall {
+  margin-top: 6px;
+}
+.person.speaking {
+  box-shadow: 0 0 0 2px #32dfa144, 0 0 22px #32dfa122;
+}

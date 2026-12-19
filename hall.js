@@ -934,6 +934,92 @@ export function installHall(app, bad) {
     notify();
     res.json({});
   });
+  let liveRoomOccupancy,
+    liveRoomValidUntil = 0;
+  async function discoverLiveRooms() {
+    const client = getRoomClient();
+    if (!client) return new Map();
+    const rooms = (await client.listRooms()).filter((r) =>
+      /^mamadtube-channel-[0-9]+$/.test(r.name),
+    );
+    const map = new Map();
+    await Promise.all(
+      rooms.map(async (r) => {
+        const roomId = Number(r.name.split("-").at(-1));
+        const participants = await client
+          .listParticipants(r.name)
+          .catch(() => []);
+        const broadcasterIds = new Set();
+        const viewerIds = new Set();
+        for (const p of participants) {
+          const match = /^u([0-9]+)-(p|w)(?:-|$)/.exec(p.identity);
+          if (!match) continue;
+          const uid = Number(match[1]);
+          if (match[2] === "p") broadcasterIds.add(uid);
+          else viewerIds.add(uid);
+        }
+        const broadcasters = [...broadcasterIds]
+          .map((uid) =>
+            db
+              .prepare(
+                "SELECT id,name,display_name AS displayName,avatar FROM users WHERE id=?",
+              )
+              .get(uid),
+          )
+          .filter(Boolean);
+        map.set(roomId, {
+          broadcasters,
+          viewers: viewerIds.size,
+          count: broadcasters.length + viewerIds.size,
+        });
+      }),
+    );
+    return map;
+  }
+  app.get("/api/live-rooms", async (req, res) => {
+    const rows = db.prepare("SELECT * FROM liveRooms ORDER BY id").all();
+    let occupancy = new Map();
+    if (getLiveKitConfig()) {
+      try {
+        if (!liveRoomOccupancy || Date.now() > liveRoomValidUntil) {
+          liveRoomValidUntil = Infinity;
+          liveRoomOccupancy = discoverLiveRooms()
+            .catch(() => new Map())
+            .finally(() => {
+              liveRoomValidUntil = Date.now() + 2000;
+            });
+        }
+        occupancy = await liveRoomOccupancy;
+      } catch {
+        occupancy = new Map();
+      }
+    }
+    res.json(
+      rows.map((room) => {
+        const info = occupancy.get(room.id);
+        const broadcasters = (info?.broadcasters || []).map((u) =>
+          withAvatar(req, { ...u }),
+        );
+        return {
+          ...room,
+          broadcasters,
+          viewers: info?.viewers || 0,
+          count: info?.count || 0,
+        };
+      }),
+    );
+  });
+  app.post("/api/live-rooms", (req, res) => {
+    const name = req.body?.name;
+    if (typeof name !== "string" || !name.trim() || name.length > 48)
+      return bad(res, "درخواست نامعتبر است.");
+    const result = db
+      .prepare("INSERT OR IGNORE INTO liveRooms(name) VALUES(?)")
+      .run(name.trim());
+    if (!result.changes) return bad(res, "این نام قبلاً انتخاب شده.");
+    notify();
+    res.json({ id: result.lastInsertRowid, name: name.trim() });
+  });
   // All open lobbies poll the same SFU. Share discovery, never media or grants.
   let discovery,
     validUntil = 0;
@@ -996,26 +1082,41 @@ export function installHall(app, bad) {
     const { mode } = req.body || {};
     if (!["voice", "watch", "broadcast"].includes(mode))
       return bad(res, "نوع اتصال معتبر نیست.");
-    const roomId =
-      mode === "broadcast"
-        ? req.user.id
-        : mode === "watch"
-          ? req.body.host
-          : (req.body.channel ?? 1);
-    const table = mode === "voice" ? "voiceRooms" : "users";
+    const isLiveChannel =
+      mode !== "voice" && req.body?.channel !== undefined && req.body?.channel !== null;
+    let roomId;
+    let table;
+    let room;
+    let identity;
+    if (mode === "voice") {
+      roomId = req.body?.channel ?? 1;
+      table = "voiceRooms";
+      room = "mamadtube-voice-" + roomId;
+      identity = "u" + req.user.id;
+    } else if (isLiveChannel) {
+      roomId = req.body.channel;
+      table = "liveRooms";
+      room = "mamadtube-channel-" + roomId;
+      identity =
+        mode === "broadcast"
+          ? "u" + req.user.id + "-p"
+          : "u" + req.user.id + "-w-" + randomBytes(4).toString("hex");
+    } else {
+      roomId = mode === "broadcast" ? req.user.id : req.body?.host;
+      table = "users";
+      room = "mamadtube-live-" + roomId;
+      identity =
+        mode === "watch"
+          ? "u" + req.user.id + "-w-" + randomBytes(4).toString("hex")
+          : "u" + req.user.id;
+    }
     if (
       !Number.isSafeInteger(roomId) ||
       roomId <= 0 ||
       !db.prepare("SELECT 1 FROM " + table + " WHERE id=?").get(roomId) ||
-      (mode === "watch" && roomId === req.user.id)
+      (!isLiveChannel && mode === "watch" && roomId === req.user.id)
     )
       return bad(res, "درخواست نامعتبر است.");
-    const room =
-      (mode === "voice" ? "mamadtube-voice-" : "mamadtube-live-") + roomId;
-    const identity =
-      mode === "watch"
-        ? "u" + req.user.id + "-w-" + randomBytes(4).toString("hex")
-        : "u" + req.user.id;
     const access = new AccessToken(cfg.key, cfg.secret, {
       identity,
       name: req.user.displayName || req.user.name,

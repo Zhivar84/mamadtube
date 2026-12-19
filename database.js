@@ -83,6 +83,8 @@ CREATE TABLE IF NOT EXISTS circles(id INTEGER PRIMARY KEY,name TEXT NOT NULL,own
 CREATE TABLE IF NOT EXISTS members(gid INTEGER REFERENCES circles(id),uid INTEGER REFERENCES users(id),PRIMARY KEY(gid,uid));
 CREATE TABLE IF NOT EXISTS voiceRooms(id INTEGER PRIMARY KEY,name TEXT UNIQUE NOT NULL);
 INSERT OR IGNORE INTO voiceRooms VALUES(1,'Lobby');
+CREATE TABLE IF NOT EXISTS liveRooms(id INTEGER PRIMARY KEY,name TEXT UNIQUE NOT NULL);
+INSERT OR IGNORE INTO liveRooms VALUES(1,'Main');
 `);
 const userFields = db.prepare("PRAGMA table_info(users)").all();
 if (!userFields.some((f) => f.name === "display_name"))
