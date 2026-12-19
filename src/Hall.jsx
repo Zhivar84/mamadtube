@@ -516,6 +516,23 @@ function Sheet({
     return () => node.close();
   }, []);
   const [groups, setGroups] = useState(null);
+  const [search, filter] = useState("");
+  const [existing, setExisting] = useState(null);
+  useEffect(() => {
+    if (page === "add")
+      api("groups/" + peer.id + "/members")
+        .then(setExisting)
+        .catch((e) => setError(e.message));
+  }, [page, peer]);
+  const available =
+    page === "add"
+      ? contacts?.length && existing
+        ? contacts.filter((c) => !existing.includes(c.id))
+        : []
+      : contacts;
+  const matches = groups?.filter((g) =>
+    g.name.toLowerCase().includes(search.trim().toLowerCase()),
+  );
   useEffect(() => {
     if (page === "groups")
       api("groups")
@@ -612,14 +629,38 @@ function Sheet({
         {page === "groups" && (
           <>
             {action(<Plus />, "ساخت گروه", () => open("create"))}
-            {groups?.map((g) => (
+            {groups?.length > 1 && (
+              <input
+                type="search"
+                placeholder={t("جست‌وجوی گروه")}
+                value={search}
+                onChange={(e) => filter(e.target.value)}
+              />
+            )}
+            {groups === null && !error && <p>{t("در حال بارگیری…")}</p>}
+            {matches?.length === 0 && (
+              <p>
+                {t(
+                  groups.length
+                    ? "گروهی پیدا نشد"
+                    : "هنوز عضو گروهی نیستی. از بالا یکی بساز.",
+                )}
+              </p>
+            )}
+            {matches?.map((g) => (
               <button
                 key={g.id}
-                className="action"
+                aria-current={
+                  peer?.group && g.id === peer.id ? "true" : undefined
+                }
+                className="action group-option"
                 onClick={() => choose({ ...g, group: true })}
               >
                 <span className="avatar">{g.name[0]}</span>
                 <bdi>{g.name}</bdi>
+                <small>
+                  {g.total.toLocaleString(isEnglish() ? "en" : "fa")} {t("عضو")}
+                </small>
               </button>
             ))}
           </>
@@ -631,6 +672,8 @@ function Sheet({
               const data = new FormData(e.currentTarget);
               run(async () => {
                 if (page === "add") {
+                  if (!data.has("ids"))
+                    throw new Error(t("اعضای گروه رو انتخاب کن"));
                   await api("groups/" + peer.id + "/add", {
                     ids: data.getAll("ids").map(Number),
                   });
@@ -656,8 +699,12 @@ function Sheet({
               <p>{t("اعضای جدید پیام‌های قبلی گروه رو هم می‌بینن.")}</p>
             )}
             <p>{t("اعضای گروه رو انتخاب کن")}</p>
-            {contacts?.length ? (
-              contacts.map((c) => (
+            {page === "add" && existing === null && !error ? (
+              <p>{t("در حال بارگیری…")}</p>
+            ) : page === "add" && contacts?.length && !available.length ? (
+              <p>{t("همهٔ اعضا توی گروه هستن.")}</p>
+            ) : available?.length ? (
+              available.map((c) => (
                 <label key={c.id} className="action pick-member">
                   <input type="checkbox" name="ids" value={c.id} />
                   <bdi>{c.name}</bdi>
@@ -672,7 +719,10 @@ function Sheet({
                 {t("دعوت از دوستان")}
               </button>
             )}
-            <button disabled={busy} className="primary">
+            <button
+              disabled={busy || (page === "add" && !available?.length)}
+              className="primary"
+            >
               {t(page === "add" ? "افزودن عضو" : "ساخت گروه")}
             </button>
           </form>
@@ -782,6 +832,19 @@ export default function Hall({ user, onLogout, controls }) {
     [msg, setMsg] = useState("");
   const [peer, setPeer] = useState(null);
   const contacts = useContacts(revision);
+  const [myGroups, setMyGroups] = useState([]);
+  useEffect(() => {
+    if (kind !== "chat" || !peer?.group) return;
+    let active = true;
+    api("groups")
+      .then((data) => {
+        if (active) setMyGroups(data);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [kind, peer, revision]);
   const unread = contacts ? contacts.reduce((sum, p) => sum + p.unread, 0) : 0;
   function choose(person) {
     open(null);
@@ -907,6 +970,19 @@ export default function Hall({ user, onLogout, controls }) {
                 <UserPlus />
               </button>
             )}
+          </div>
+        )}
+        {kind === "chat" && peer?.group && myGroups.length > 1 && (
+          <div className="switch-groups">
+            {myGroups.map((g) => (
+              <button
+                key={g.id}
+                aria-pressed={g.id === peer.id}
+                onClick={() => choose({ ...g, group: true })}
+              >
+                <bdi>{g.name}</bdi>
+              </button>
+            ))}
           </div>
         )}
         {msg && mode && <p role="status">{t(msg)}</p>}

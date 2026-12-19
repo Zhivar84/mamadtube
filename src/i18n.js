@@ -1,4 +1,8 @@
 const english = {
+  "جست‌وجوی گروه": "Search groups",
+  "گروهی پیدا نشد": "No matching groups",
+  "هنوز عضو گروهی نیستی. از بالا یکی بساز.": "No groups yet. Create one above.",
+  "همهٔ اعضا توی گروه هستن.": "Everyone is already in this group.",
   "افزودن عضو": "Add members",
   "اعضای جدید پیام‌های قبلی گروه رو هم می‌بینن.":
     "New members can read earlier group messages.",

@@ -199,9 +199,24 @@ test(
     ).json();
     assert.equal((await get("groups", guest))[0].id, g.id);
     assert.deepEqual(await get("groups", outsider), []);
+    const g2 = await (
+      await request("groups", { name: "Second", ids: [2] }, cookie)
+    ).json();
+    assert.notEqual(g.id, g2.id);
+    assert.deepEqual(
+      (await get("groups", guest)).map((x) => x.id),
+      [g2.id, g.id],
+    );
+    assert.deepEqual(await get("groups/" + g.id + "/members", guest), [1, 2]);
+    assert.equal(
+      (await request("groups/" + g.id + "/members", undefined, outsider))
+        .status,
+      404,
+    );
     const teamMsg = await (
       await request("items/chat", { group: g.id, body: "team" }, guest)
     ).json();
+    assert.deepEqual(await get("items/chat?group=" + g2.id, guest), []);
     assert.equal(
       (await get("items/chat?group=" + g.id, cookie))[0].body,
       "team",

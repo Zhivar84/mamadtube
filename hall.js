@@ -118,7 +118,7 @@ export function installHall(app, bad) {
     res.json(
       db
         .prepare(
-          "SELECT c.id,c.name,c.owner FROM circles c JOIN members m ON m.gid=c.id WHERE m.uid=? ORDER BY c.id DESC",
+          "SELECT c.id,c.name,c.owner,(SELECT count(*) FROM members WHERE gid=c.id) AS total FROM circles c JOIN members m ON m.gid=c.id WHERE m.uid=? ORDER BY c.id DESC",
         )
         .all(req.user.id),
     ),
@@ -153,6 +153,16 @@ export function installHall(app, bad) {
     }
     notify(owner, null, gid);
     res.json({ id: gid, name: name.trim(), owner });
+  });
+  app.get("/api/groups/:id/members", (req, res) => {
+    const gid = Number(req.params.id);
+    if (!member(gid, req.user.id)) return bad(res, "پیدا نشد.", 404);
+    res.json(
+      db
+        .prepare("SELECT uid FROM members WHERE gid=?")
+        .all(gid)
+        .map((row) => row.uid),
+    );
   });
   app.post("/api/groups/:id/add", (req, res) => {
     const gid = Number(req.params.id),

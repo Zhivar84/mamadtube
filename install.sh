@@ -79,5 +79,15 @@ if grep -qx 'LIVEKIT_URL=' .env && [[ ! -s .runtime/livekit-skipped ]];then
     echo skipped > .runtime/livekit-skipped
   fi
 fi
+if [[ -s .runtime/domain ]];then
+  exec bash domain.sh "$(cat .runtime/domain)"
+fi
+IFS= read -r -p "دامنه و HTTPS خودکار روی سرور لینوکس می‌خوای؟ [y/N] " answer </dev/tty
+case "$answer" in
+  y|Y|yes|YES|بله|آره)
+   IFS= read -r -p "دامنه رو وارد کن (مثلاً tube.example.com): " domain </dev/tty
+   exec bash domain.sh "$domain"
+   ;;
+esac
 node --env-file=.env -e 'console.log("MamadTube  http://localhost:"+(process.env.PORT||3000))'
 exec node --env-file=.env server.js

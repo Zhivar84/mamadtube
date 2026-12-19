@@ -313,3 +313,43 @@ button.member:hover strong {
 .thread-info button:last-child {
   color: var(--accent);
 }
+.sheet .group-option,
+.sheet .contact {
+  color: inherit;
+  text-align: start;
+}
+.group-option small {
+  margin-inline-start: auto;
+  white-space: nowrap;
+  color: var(--dim);
+}
+.group-option[aria-current] {
+  border-color: var(--accent);
+}
+.switch-groups {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow-x: auto;
+  flex: none;
+  width: min(100% - 28px, 810px);
+  padding: 7px 0;
+  margin: 0 auto;
+  scrollbar-width: thin;
+}
+.switch-groups button {
+  font-size: 13px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel);
+  padding: 6px 12px;
+  flex: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 65%;
+}
+.switch-groups [aria-pressed="true"] {
+  color: var(--accent);
+  border-color: currentColor;
+}

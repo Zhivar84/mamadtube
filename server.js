@@ -209,6 +209,8 @@ app.use((err, req, res, next) => {
   if (!err.status) console.error(err.message);
   bad(res, "درخواست انجام نشد.", err.status || 500);
 });
-const server = app.listen(Number(process.env.PORT || 3000), "0.0.0.0", () =>
-  console.log("MamadTube listening", server.address().port),
+const server = app.listen(
+  Number(process.env.PORT || 3000),
+  process.env.BIND_ADDRESS || "0.0.0.0",
+  () => console.log("MamadTube listening", server.address().port),
 );
