@@ -80,9 +80,9 @@ if [[ -f .runtime/self ]];then
  if [[ "${2:-}" == --check ]];then
    export SFU_PUBLIC_IP="${SFU_PUBLIC_IP:-127.0.0.1}"
  fi
- read -r http tcp udp < <(node ports.js "$domain" "$state")
+ read -r http tcp udp turn_udp turn_tls < <(node ports.js "$domain" "$state")
  rtc="reverse_proxy /rtc* 127.0.0.1:$http"
- echo "LiveKit media: TCP $tcp / UDP $udp — این پورت‌ها رو در فایروال سرور و پنل سرویس‌دهنده بررسی کن."
+ echo "LiveKit media: TCP $tcp / UDP $udp | TURN: UDP $turn_udp / TLS TCP $turn_tls / relay UDP 30000-30100 — این پورت‌ها رو در فایروال سرور و پنل سرویس‌دهنده بررسی کن."
 fi
 alias_block=""
 if [[ "${2:-}" != --check && "${SUBDOMAIN_ONLY:-0}" != 1 ]]; then
@@ -160,11 +160,11 @@ if [[ -f .runtime/self ]];then
  node --env-file=.env --input-type=module -e 'import { RoomServiceClient } from "livekit-server-sdk";const e=process.env;await new RoomServiceClient(e.LIVEKIT_INTERNAL_URL,e.LIVEKIT_API_KEY,e.LIVEKIT_API_SECRET).listRooms()'
 fi
 if command -v ufw >/dev/null && sudo ufw status | grep -q 'Status: active';then
- for rule in 80/tcp 443/tcp ${tcp:+"$tcp/tcp"} ${udp:+"$udp/udp"};do
+ for rule in 80/tcp 443/tcp ${tcp:+"$tcp/tcp"} ${udp:+"$udp/udp"} ${turn_udp:+"$turn_udp/udp"} ${turn_tls:+"$turn_tls/tcp"} ${turn_udp:+"30000:30100/udp"};do
    sudo ufw status | grep -E "^$rule +ALLOW" >/dev/null || echo "بررسی کن: sudo ufw allow $rule"
  done
 elif command -v firewall-cmd >/dev/null && sudo firewall-cmd --state >/dev/null;then
- for rule in 80/tcp 443/tcp ${tcp:+"$tcp/tcp"} ${udp:+"$udp/udp"};do
+ for rule in 80/tcp 443/tcp ${tcp:+"$tcp/tcp"} ${udp:+"$udp/udp"} ${turn_udp:+"$turn_udp/udp"} ${turn_tls:+"$turn_tls/tcp"} ${turn_udp:+"30000-30100/udp"};do
    sudo firewall-cmd --query-port="$rule" >/dev/null || echo "Check firewall service or port $rule"
  done
 else
@@ -177,6 +177,15 @@ echo "$domain" > "$runtime/domain"
 echo "در انتظار صدور گواهی..."
 for ((i=0;i<24;i++)); do
  if curl --noproxy '*' --resolve "$domain:443:127.0.0.1" --max-time 4 -fsS "https://$domain/api/me" 2>/dev/null | grep -qx null;then
+   if [[ -f .runtime/self ]] && ! grep -q "tls_port:" .runtime/livekit.yaml;then
+     cert="$runtime/tls/caddy/certificates/acme-v02.api.letsencrypt.org-directory/$domain/$domain.crt"
+     if [[ -f "$cert" ]];then
+       node ports.js "$domain" active >/dev/null
+       sudo systemctl restart mamadtube-sfu
+       curl --noproxy '*' -fsS --retry 8 --retry-connrefused "http://127.0.0.1:$http/" >/dev/null
+       echo "TURN/TLS enabled on TCP $turn_tls."
+     fi
+   fi
    echo "MamadTube  https://$domain";exit 0
  fi
  sleep 5

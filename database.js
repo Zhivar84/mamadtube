@@ -82,10 +82,16 @@ db.exec(`
 CREATE TABLE IF NOT EXISTS circles(id INTEGER PRIMARY KEY,name TEXT NOT NULL,owner INTEGER REFERENCES users(id));
 CREATE TABLE IF NOT EXISTS members(gid INTEGER REFERENCES circles(id),uid INTEGER REFERENCES users(id),PRIMARY KEY(gid,uid));
 CREATE TABLE IF NOT EXISTS voiceRooms(id INTEGER PRIMARY KEY,name TEXT UNIQUE NOT NULL);
-INSERT OR IGNORE INTO voiceRooms VALUES(1,'Lobby');
+INSERT OR IGNORE INTO voiceRooms(id,name) VALUES(1,'Lobby');
 CREATE TABLE IF NOT EXISTS liveRooms(id INTEGER PRIMARY KEY,name TEXT UNIQUE NOT NULL);
-INSERT OR IGNORE INTO liveRooms VALUES(1,'Main');
+INSERT OR IGNORE INTO liveRooms(id,name) VALUES(1,'Main');
 `);
+const voiceFields = db.prepare("PRAGMA table_info(voiceRooms)").all();
+if (!voiceFields.some((f) => f.name === "owner"))
+  db.exec("ALTER TABLE voiceRooms ADD COLUMN owner INTEGER REFERENCES users(id)");
+const liveFields = db.prepare("PRAGMA table_info(liveRooms)").all();
+if (!liveFields.some((f) => f.name === "owner"))
+  db.exec("ALTER TABLE liveRooms ADD COLUMN owner INTEGER REFERENCES users(id)");
 const userFields = db.prepare("PRAGMA table_info(users)").all();
 if (!userFields.some((f) => f.name === "display_name"))
   db.exec("ALTER TABLE users ADD COLUMN display_name TEXT");

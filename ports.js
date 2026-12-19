@@ -3,6 +3,7 @@ import net from "node:net";
 import dgram from "node:dgram";
 import fs from "node:fs";
 import os from "node:os";
+import path from "node:path";
 import { randomBytes } from "node:crypto";
 
 const env = fs.readFileSync(".env", "utf8");
@@ -62,12 +63,14 @@ if (process.argv[2] === "app") {
     : null;
   const running = process.argv[3] === "active";
   const ports =
-    running && previous
+    running && previous && previous.turnUdp && previous.turnTls
       ? previous
       : {
-          http: await pick(previous?.http || 7880),
-          tcp: await pick(previous?.tcp || 7881),
-          udp: await pick(previous?.udp || 7882, true),
+          http: running && previous?.http ? previous.http : await pick(previous?.http || 7880),
+          tcp: running && previous?.tcp ? previous.tcp : await pick(previous?.tcp || 7881),
+          udp: running && previous?.udp ? previous.udp : await pick(previous?.udp || 7882, true),
+          turnUdp: await pick(previous?.turnUdp || 3478, true),
+          turnTls: await pick(previous?.turnTls || 5349),
         };
   const key = previous
     ? settings.LIVEKIT_API_KEY
@@ -77,8 +80,8 @@ if (process.argv[2] === "app") {
     : randomBytes(32).toString("hex");
   if (!/^[a-f0-9]{24}$/.test(key) || !/^[a-f0-9]{64}$/.test(secret))
     throw Error("Check LiveKit credentials");
-  const { http, tcp, udp } = ports;
-  for (const x of [http, tcp, udp])
+  const { http, tcp, udp, turnUdp, turnTls } = ports;
+  for (const x of [http, tcp, udp, turnUdp, turnTls])
     if (!Number.isInteger(x) || x < 1024 || x > 65535)
       throw Error("Bad SFU port");
   // Bind strictly to the matching non-loopback interface so duplicate TUN/VPN
@@ -106,6 +109,30 @@ if (process.argv[2] === "app") {
     : [];
   if (boundIface)
     console.error("SFU media bound to " + boundIface + " (" + ip + ")");
+  const certBase = path.resolve(
+    dir,
+    "tls/caddy/certificates/acme-v02.api.letsencrypt.org-directory",
+    domain,
+    domain,
+  );
+  const certFile = certBase + ".crt";
+  const keyFile = certBase + ".key";
+  const hasTurnTls = fs.existsSync(certFile) && fs.existsSync(keyFile);
+  const turnYaml = [
+    "turn:",
+    "  enabled: true",
+    "  domain: " + domain,
+    "  udp_port: " + turnUdp,
+    "  relay_range_start: 30000",
+    "  relay_range_end: 30100",
+    ...(hasTurnTls
+      ? [
+          "  tls_port: " + turnTls,
+          '  cert_file: "' + certFile + '"',
+          '  key_file: "' + keyFile + '"',
+        ]
+      : []),
+  ];
   fs.writeFileSync(
     dir + "livekit.yaml",
     [
@@ -116,6 +143,7 @@ if (process.argv[2] === "app") {
       "  udp_port: " + udp,
       "  node_ip: " + ip,
       ...bindYaml,
+      ...turnYaml,
       "keys:",
       '  "' + key + '": "' + secret + '"',
       "room:",
@@ -133,5 +161,5 @@ if (process.argv[2] === "app") {
     LIVEKIT_API_SECRET: secret,
   });
   fs.writeFileSync(dir + "sfu.json", JSON.stringify(ports));
-  console.log(http, tcp, udp);
+  console.log(http, tcp, udp, turnUdp, turnTls);
 }

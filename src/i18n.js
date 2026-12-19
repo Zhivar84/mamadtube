@@ -272,6 +272,17 @@ const english = {
   "شروع استریم شخصی": "Personal stream",
   "برای تماشا یک کانال انتخاب کن یا خودت پخش را شروع کن.":
     "Pick a channel to watch or start your own broadcast.",
+  "اتاق پیش‌فرض قابل حذف نیست.": "The default room cannot be deleted.",
+  "کانال پیش‌فرض قابل حذف نیست.": "The default channel cannot be deleted.",
+  "فقط سازنده یا مدیر می‌تواند این اتاق را حذف کند.":
+    "Only the creator or admin can delete this room.",
+  "فقط سازنده یا مدیر می‌تواند این کانال را حذف کند.":
+    "Only the creator or admin can delete this channel.",
+  "اول همه از اتاق خارج شوند.": "Wait until everyone leaves the room first.",
+  "اول همه از کانال خارج شوند.":
+    "Wait until everyone leaves the channel first.",
+  "حذف اتاق": "Delete room",
+  "حذف کانال": "Delete channel",
 };
 export const isEnglish = () => document.documentElement.lang === "en";
 export const t = (value) => (isEnglish() ? (english[value] ?? value) : value);

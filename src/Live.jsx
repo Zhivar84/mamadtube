@@ -22,6 +22,7 @@ import {
   Tv,
   X,
   ShieldCheck,
+  Trash2,
 } from "lucide-react";
 import { api } from "./api";
 import { Studio } from "./Studio";
@@ -360,8 +361,20 @@ function Lobby({ voice, user, revision, join, busy, configured }) {
   const [streams, setStreams] = useState(null);
   const [watching, setWatching] = useState([]);
   const [audio, listen] = useState(null);
+  const [confirmDel, setConfirmDel] = useState(null);
   const [error, setError] = useState("");
   const [reload, retry] = useState(0);
+
+  async function removeRoom(kindPath, id) {
+    try {
+      await api(kindPath + "/" + id + "/delete", {});
+      setConfirmDel(null);
+      setError("");
+      retry((v) => v + 1);
+    } catch (e) {
+      setError(e.message);
+    }
+  }
 
   useEffect(() => {
     let active = true,
@@ -490,43 +503,80 @@ function Lobby({ voice, user, revision, join, busy, configured }) {
         <>
           {!error && !voiceList && <p>{t("در حال بارگیری…")}</p>}
           <div className="channel-wall">
-            {voiceList?.map((item) => (
-              <button
-                key={item.id}
-                className="room-card"
-                disabled={busy || configured === false}
-                onClick={() => join("voice", item)}
-              >
-                <div className="room-card-head">
-                  <Mic />
-                  <bdi>{item.name}</bdi>
-                  <span
-                    className={
-                      "room-count" + (item.count > 0 ? " active" : "")
-                    }
+            {voiceList?.map((item) => {
+              const delKey = "v-" + item.id;
+              return (
+                <section key={item.id} className="room-card room-card-shell">
+                  <button
+                    type="button"
+                    className="room-card-main"
+                    disabled={busy || configured === false}
+                    onClick={() => join("voice", item)}
                   >
-                    <Users />
-                    {item.count > 0 ? item.count : t("خالی")}
-                  </span>
-                </div>
-                {item.participants?.length > 0 && (
-                  <div className="room-people">
-                    {item.participants.slice(0, 6).map((p) => (
-                      <Avatar
-                        key={p.id}
-                        person={p}
-                        style={
-                          p.avatar
-                            ? undefined
-                            : { "--hue": (p.id * 97) % 360 }
+                    <div className="room-card-head">
+                      <Mic />
+                      <bdi>{item.name}</bdi>
+                      <span
+                        className={
+                          "room-count" + (item.count > 0 ? " active" : "")
                         }
-                      />
-                    ))}
-                  </div>
-                )}
-                <span className="room-card-join">{t("ورود به اتاق")}</span>
-              </button>
-            ))}
+                      >
+                        <Users />
+                        {item.count > 0 ? item.count : t("خالی")}
+                      </span>
+                    </div>
+                    {item.participants?.length > 0 && (
+                      <div className="room-people">
+                        {item.participants.slice(0, 6).map((p) => (
+                          <Avatar
+                            key={p.id}
+                            person={p}
+                            style={
+                              p.avatar
+                                ? undefined
+                                : { "--hue": (p.id * 97) % 360 }
+                            }
+                          />
+                        ))}
+                      </div>
+                    )}
+                    <span className="room-card-join">{t("ورود به اتاق")}</span>
+                  </button>
+                  {item.canDelete && (
+                    <div className="room-del-bar">
+                      {confirmDel === delKey ? (
+                        <>
+                          <button
+                            type="button"
+                            className="soft leave"
+                            onClick={() => removeRoom("voice-rooms", item.id)}
+                          >
+                            {t("تأیید حذف")}
+                          </button>
+                          <button
+                            type="button"
+                            className="icon"
+                            aria-label={t("انصراف")}
+                            onClick={() => setConfirmDel(null)}
+                          >
+                            <X />
+                          </button>
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          className="icon room-del-btn"
+                          aria-label={t("حذف اتاق") + " " + item.name}
+                          onClick={() => setConfirmDel(delKey)}
+                        >
+                          <Trash2 />
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </section>
+              );
+            })}
           </div>
         </>
       ) : (
@@ -538,6 +588,7 @@ function Lobby({ voice, user, revision, join, busy, configured }) {
               <div className="channel-wall">
                 {liveChannels.map((ch) => {
                   const key = "ch-" + ch.id;
+                  const delKey = "l-" + ch.id;
                   const isWatching = watching.some((w) => w.key === key);
                   const liveNow = ch.broadcasters?.length > 0;
                   return (
@@ -610,6 +661,38 @@ function Lobby({ voice, user, revision, join, busy, configured }) {
                           {t("شروع پخش در کانال")}
                         </button>
                       </div>
+                      {ch.canDelete && (
+                        <div className="room-del-bar">
+                          {confirmDel === delKey ? (
+                            <>
+                              <button
+                                type="button"
+                                className="soft leave"
+                                onClick={() => removeRoom("live-rooms", ch.id)}
+                              >
+                                {t("تأیید حذف")}
+                              </button>
+                              <button
+                                type="button"
+                                className="icon"
+                                aria-label={t("انصراف")}
+                                onClick={() => setConfirmDel(null)}
+                              >
+                                <X />
+                              </button>
+                            </>
+                          ) : (
+                            <button
+                              type="button"
+                              className="icon room-del-btn"
+                              aria-label={t("حذف کانال") + " " + ch.name}
+                              onClick={() => setConfirmDel(delKey)}
+                            >
+                              <Trash2 />
+                            </button>
+                          )}
+                        </div>
+                      )}
                     </section>
                   );
                 })}

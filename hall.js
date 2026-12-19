@@ -917,7 +917,14 @@ export function installHall(app, bad) {
         const people = (occupancy.get(room.id) || []).map((u) =>
           withAvatar(req, { ...u }),
         );
-        return { ...room, count: people.length, participants: people };
+        return {
+          ...room,
+          count: people.length,
+          participants: people,
+          canDelete: Boolean(
+            room.id !== 1 && (req.user.isAdmin || room.owner === req.user.id),
+          ),
+        };
       }),
     );
   });
@@ -925,12 +932,36 @@ export function installHall(app, bad) {
     const name = req.body?.name;
     if (typeof name !== "string" || !name.trim() || name.length > 48)
       return bad(res, "درخواست نامعتبر است.");
-    if (
-      !db
-        .prepare("INSERT OR IGNORE INTO voiceRooms(name) VALUES(?)")
-        .run(name.trim()).changes
-    )
-      return bad(res, "این نام قبلاً انتخاب شده.");
+    const result = db
+      .prepare("INSERT OR IGNORE INTO voiceRooms(name,owner) VALUES(?,?)")
+      .run(name.trim(), req.user.id);
+    if (!result.changes) return bad(res, "این نام قبلاً انتخاب شده.");
+    notify();
+    res.json({
+      id: result.lastInsertRowid,
+      name: name.trim(),
+      owner: req.user.id,
+    });
+  });
+  app.post("/api/voice-rooms/:id/delete", async (req, res) => {
+    const id = Number(req.params.id);
+    if (!Number.isSafeInteger(id) || id <= 0)
+      return bad(res, "درخواست نامعتبر است.");
+    if (id === 1) return bad(res, "اتاق پیش‌فرض قابل حذف نیست.");
+    const room = db.prepare("SELECT * FROM voiceRooms WHERE id=?").get(id);
+    if (!room) return bad(res, "پیدا نشد.", 404);
+    if (!req.user.isAdmin && room.owner !== req.user.id)
+      return bad(res, "فقط سازنده یا مدیر می‌تواند این اتاق را حذف کند.", 403);
+    const client = getRoomClient();
+    if (client) {
+      const active = await client
+        .listParticipants("mamadtube-voice-" + id)
+        .catch(() => []);
+      if (active.length > 0)
+        return bad(res, "اول همه از اتاق خارج شوند.", 409);
+    }
+    db.prepare("DELETE FROM voiceRooms WHERE id=?").run(id);
+    voiceValidUntil = 0;
     notify();
     res.json({});
   });
@@ -1005,6 +1036,9 @@ export function installHall(app, bad) {
           broadcasters,
           viewers: info?.viewers || 0,
           count: info?.count || 0,
+          canDelete: Boolean(
+            room.id !== 1 && (req.user.isAdmin || room.owner === req.user.id),
+          ),
         };
       }),
     );
@@ -1014,11 +1048,37 @@ export function installHall(app, bad) {
     if (typeof name !== "string" || !name.trim() || name.length > 48)
       return bad(res, "درخواست نامعتبر است.");
     const result = db
-      .prepare("INSERT OR IGNORE INTO liveRooms(name) VALUES(?)")
-      .run(name.trim());
+      .prepare("INSERT OR IGNORE INTO liveRooms(name,owner) VALUES(?,?)")
+      .run(name.trim(), req.user.id);
     if (!result.changes) return bad(res, "این نام قبلاً انتخاب شده.");
     notify();
-    res.json({ id: result.lastInsertRowid, name: name.trim() });
+    res.json({
+      id: result.lastInsertRowid,
+      name: name.trim(),
+      owner: req.user.id,
+    });
+  });
+  app.post("/api/live-rooms/:id/delete", async (req, res) => {
+    const id = Number(req.params.id);
+    if (!Number.isSafeInteger(id) || id <= 0)
+      return bad(res, "درخواست نامعتبر است.");
+    if (id === 1) return bad(res, "کانال پیش‌فرض قابل حذف نیست.");
+    const room = db.prepare("SELECT * FROM liveRooms WHERE id=?").get(id);
+    if (!room) return bad(res, "پیدا نشد.", 404);
+    if (!req.user.isAdmin && room.owner !== req.user.id)
+      return bad(res, "فقط سازنده یا مدیر می‌تواند این کانال را حذف کند.", 403);
+    const client = getRoomClient();
+    if (client) {
+      const active = await client
+        .listParticipants("mamadtube-channel-" + id)
+        .catch(() => []);
+      if (active.length > 0)
+        return bad(res, "اول همه از کانال خارج شوند.", 409);
+    }
+    db.prepare("DELETE FROM liveRooms WHERE id=?").run(id);
+    liveRoomValidUntil = 0;
+    notify();
+    res.json({});
   });
   // All open lobbies poll the same SFU. Share discovery, never media or grants.
   let discovery,

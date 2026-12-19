@@ -754,6 +754,42 @@ test(
       (await req("rtc", { mode: "watch", channel: 999 }, cCookie)).status,
       400,
     );
+    assert.equal(
+      (await req("rtc", { mode: "watch", channel: 999 }, cCookie)).status,
+      400,
+    );
+    // Delete custom voice rooms and live channels (default id=1 protected, creator/admin allowed)
+    assert.equal(
+      (await req("voice-rooms/1/delete", {}, aCookie)).status,
+      400,
+    );
+    assert.equal(
+      (await req("live-rooms/1/delete", {}, aCookie)).status,
+      400,
+    );
+    const vCustom = await (
+      await req("voice-rooms", { name: "Temp Voice" }, bCookie)
+    ).json();
+    assert.equal(
+      (await req("voice-rooms/" + vCustom.id + "/delete", {}, cCookie)).status,
+      403,
+    );
+    assert.equal(
+      (await req("voice-rooms/" + vCustom.id + "/delete", {}, bCookie)).status,
+      200,
+    );
+    const lCustom = await (
+      await req("live-rooms", { name: "Temp Live" }, cCookie)
+    ).json();
+    assert.equal(
+      (await req("live-rooms/" + lCustom.id + "/delete", {}, bCookie)).status,
+      403,
+    );
+    // Admin can delete another member's empty custom channel
+    assert.equal(
+      (await req("live-rooms/" + lCustom.id + "/delete", {}, aCookie)).status,
+      200,
+    );
     // Discovery endpoint handles unreachable SFU cleanly with 503 instead of 500
     const streamsRes = await req("streams", undefined, aCookie);
     assert.equal(streamsRes.status, 503);

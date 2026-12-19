@@ -565,3 +565,49 @@
 .person.speaking {
   box-shadow: 0 0 0 2px #32dfa144, 0 0 22px #32dfa122;
 }
+.room-card-shell {
+  padding: 0;
+  gap: 0;
+}
+.room-card-main {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  text-align: start;
+  width: 100%;
+  padding: 14px;
+}
+.room-card-main:disabled {
+  cursor: not-allowed;
+}
+.room-card-main:disabled .room-card-join {
+  opacity: 0.85;
+}
+.room-del-bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  border-top: 1px solid var(--line);
+  padding: 8px 10px;
+}
+.room-card-shell .room-del-bar {
+  margin-top: auto;
+}
+.live-channel-card .room-del-bar {
+  padding: 8px 0 0;
+}
+.room-del-bar .icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+}
+.room-del-btn:hover {
+  color: var(--accent);
+}
+.room-del-bar .soft {
+  min-height: 34px;
+  padding: 4px 12px;
+  font-size: 13px;
+}

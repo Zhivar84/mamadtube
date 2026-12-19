@@ -101,5 +101,9 @@ test("Installer skips occupied ports and keeps self-hosted credentials on upgrad
   const ports = JSON.parse(
     await readFile(join(cwd, ".runtime/sfu.json"), "utf8"),
   );
-  assert.equal(new Set(Object.values(ports)).size, 3);
+  assert.equal(new Set(Object.values(ports)).size, 5);
+  const yaml = await readFile(join(cwd, ".runtime/livekit.yaml"), "utf8");
+  assert.match(yaml, /turn:\n  enabled: true\n  domain: tube\.example\.com/);
+  assert.match(yaml, /udp_port: \d+/);
+  assert.match(yaml, /relay_range_start: 30000/);
 });
