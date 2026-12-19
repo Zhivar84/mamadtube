@@ -397,15 +397,15 @@ html[lang="en"] .switch button {
 @media (prefers-reduced-motion: no-preference) {
   .orbit i,
   .orbit img {
-    animation: float 7s ease-in-out infinite;
+    animation: float 11s ease-in-out infinite;
   }
   .orbit i:nth-of-type(even) {
     animation-delay: -2.7s;
-    animation-duration: 8s;
+    animation-duration: 13s;
   }
   .orbit i:nth-of-type(odd) {
     animation-delay: -5s;
-    animation-duration: 9s;
+    animation-duration: 15s;
   }
 }
 @media (max-width: 740px) {
@@ -473,5 +473,19 @@ html[lang="en"] .switch button {
   }
   .entrance {
     padding-block: 92px 28px;
+  }
+}
+/* A deliberate crossfade keeps the layout stable while RTL and LTR trade places. */
+@media (prefers-reduced-motion: no-preference) {
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation-duration: 0.62s;
+    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+  }
+  .prefs button {
+    transition:
+      background 0.38s,
+      color 0.38s,
+      box-shadow 0.38s;
   }
 }

@@ -5,6 +5,15 @@ import { appendFileSync, statSync, unlinkSync, statfsSync } from "node:fs";
 import path from "node:path";
 
 const validKinds = ["chat", "posts", "videos", "files"];
+const areas = new Set([
+  "home",
+  "voice",
+  "stream",
+  "call",
+  "broadcast",
+  "watch",
+  ...validKinds,
+]);
 const playable = new Set([
   "image/jpeg",
   "image/webp",
@@ -27,18 +36,32 @@ const chunk = 4 * 1024 * 1024;
 export function installHall(app, bad) {
   const events = new Map();
   function publishPresence() {
-    const people = Array.from(
-      new Map([...events.values()].map(({ id, name }) => [id, name])).values(),
-    );
+    // A user with several tabs appears once. Prefer an active call to an open page.
+    const distinct = new Map();
+    for (const person of events.values()) {
+      if (
+        !["call", "watch", "broadcast"].includes(distinct.get(person.id)?.area)
+      )
+        distinct.set(person.id, person);
+    }
+    const people = [...distinct.values()];
     const message = "event: presence\ndata: " + JSON.stringify(people) + "\n\n";
-    for (const stream of events.keys()) stream.write(message);
+    // Tabs opened before the dashboard update expect an array of names.
+    const names =
+      "event: presence\ndata: " +
+      JSON.stringify(people.map((person) => person.name)) +
+      "\n\n";
+    for (const stream of events.keys())
+      stream.write(stream.locals.legacyPresence ? names : message);
   }
   const notify = () =>
     events.forEach((_, stream) => stream.write("data: changed\n\n"));
   app.get("/api/events", (req, res) => {
     res.set({ "Content-Type": "text/event-stream", "X-Accel-Buffering": "no" });
     res.flushHeaders();
-    events.set(res, req.user);
+    res.locals.legacyPresence = req.query.area === undefined;
+    const area = areas.has(req.query.area) ? req.query.area : null;
+    events.set(res, { id: req.user.id, name: req.user.name, area });
     publishPresence();
     const timer = setInterval(() => {
       if (
@@ -52,12 +75,24 @@ export function installHall(app, bad) {
     res.on("close", () => {
       clearInterval(timer);
       events.delete(res);
-      publishPresence();
+      // Avoid flashing offline when switching areas.
+      setTimeout(publishPresence, 250).unref();
     });
   });
   app.post("/api/invite", (req, res) => {
-    if (!req.user.isAdmin) return bad(res, "فقط مدیر می‌تواند دعوت کند.", 403);
     res.json({ code: invite() });
+  });
+  // Share only the actor and time of a group action, never message or file content.
+  app.get("/api/activity", (req, res) => {
+    res.json(
+      db
+        .prepare(
+          `SELECT e.id,e.kind,e.created,u.name
+      FROM entries e JOIN users u ON e.uid=u.id
+      ORDER BY e.id DESC LIMIT 3`,
+        )
+        .all(),
+    );
   });
   app.get("/api/items/:kind", (req, res) => {
     const { kind } = req.params;

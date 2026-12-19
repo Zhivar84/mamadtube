@@ -1,12 +1,14 @@
 # MamadTube
 
-A separate rebuild for one private group. This app runs from this directory. The old project in the parent directory is not needed. It does not import old accounts, content or example data.
+A private space for one group of friends. This standalone edition uses JavaScript, React with JSX, Node.js and SQLite. A fresh installation starts empty.
 
 ## Start
 
-Use Node.js 24 and npm. From this directory run
+Use Node.js 24 and npm. To start from a fresh checkout, run
 
 ```sh
+git clone --branch mamadtube-v2 --single-branch https://github.com/Zhivar84/mamadtube.git
+cd mamadtube
 npm ci
 npm run build
 npm test
@@ -18,9 +20,11 @@ Open http://localhost:3000 and choose **Sign up**. Use the one-time setup code p
 
 On upgrades, the original owner keeps their profile, content and password. They can sign in as `admin` or with their original username. If another member already had the username `admin` before the upgrade, each person keeps their original sign-in and permissions.
 
-After signing in, use the account menu at the top to change your password or sign out. A password change ends all other sessions. Administrators can open **Invite friends → Create invite** or run `npm run invite` on the server. Codes are single-use and expire after 24 hours.
+After signing in, use the account menu at the top to change your password or sign out. A password change ends all other sessions. Every signed-in member can open **Invite friends → Create invite** on Home or in the account menu. Share the code privately with one friend. The server operator can also run `npm run invite`. Codes are single-use and expire after 24 hours.
 
-The six home tiles and the floating navigation bar open the same sections. The online count shows distinct members with an active event connection. Multiple tabs count once. Select the count to see the list. The interface respects reduced motion preferences.
+Home sits in the middle of the floating navigation bar. It shows your device’s local time and date, online members and the three most recent group contributions. The activity list shows names, action types and times. Select an activity to open its section.
+
+The online count includes each connected member once, even with multiple tabs. Select **Online members** to see everyone. By default members see which section you have open or whether you are in a call. Turn off **Account → Share current section** to show only that you are online. This preference applies to your account in this browser. The app keeps section status in memory while connected. Turning it off leaves shared contributions visible. The interface respects reduced motion preferences.
 
 The app defaults to Persian and dark mode. Language and theme preferences stay in each browser. The landing page asks for a username and password. A session lasts seven days. The group shares one chat, a feed, a video library, files, one voice room and one live room. All members can read all shared content and start broadcasts. There are no direct messages or separate group permissions.
 

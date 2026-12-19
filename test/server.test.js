@@ -76,7 +76,23 @@ test(
       invite: code,
     });
     const guest = second.headers.get("set-cookie").split(";")[0];
-    assert.equal((await request("invite", {}, guest)).status, 403);
+    assert.equal((await request("invite", {})).status, 401);
+    assert.equal((await request("activity")).status, 401);
+    const issued = await request("invite", {}, guest);
+    assert.equal(issued.status, 200);
+    const nextCode = (await issued.json()).code;
+    const signup = { ...credentials, invite: nextCode, name: "third" };
+    const third = await request("join", signup);
+    assert.equal(third.status, 200);
+    assert.equal((await third.json()).isAdmin, 0);
+    assert.equal(
+      (await request("join", { ...signup, name: "reuse" })).status,
+      400,
+    );
+    assert.deepEqual(
+      await (await request("activity", undefined, guest)).json(),
+      [],
+    );
     assert.equal((await request("items/chat")).status, 401);
     await request("items/chat", { body: "سلام" }, cookie);
     assert.equal(
@@ -117,6 +133,28 @@ test(
       assert.equal(item.likes, 1);
       assert.equal(item.liked, 0);
     }
+    const recent = async () =>
+      (await request("activity", undefined, guest)).json();
+    const actions = await recent();
+    assert.deepEqual(
+      actions.map((a) => a.kind),
+      ["videos", "chat"],
+    );
+    for (const action of actions) {
+      assert.deepEqual(Object.keys(action).sort(), [
+        "created",
+        "id",
+        "kind",
+        "name",
+      ]);
+      assert.equal(action.name, "admin");
+    }
+    await request("items/posts", { body: "a post" }, guest);
+    await request("items/chat", { body: "a reply" }, cookie);
+    assert.deepEqual(
+      (await recent()).map((a) => a.kind),
+      ["chat", "posts", "videos"],
+    );
     const range = await request("file/" + id, undefined, guest, {
       range: "bytes=3-6",
     });
@@ -162,7 +200,7 @@ test(
       await request("login", { ...credentials, name: "original" })
     ).json();
     assert.equal(original.id, alias.id);
-    // An existing member named admin keeps their old credentials and never gains access to invitations.
+    // An existing member named admin keeps their old credentials and stays a regular member.
     fixture.prepare("UPDATE users SET name='admin' WHERE id=2").run();
     fixture.close();
     const legacyMember = await (

@@ -1,5 +1,6 @@
 import { t, isEnglish } from "./i18n";
 import React, { useEffect, useState, lazy, Suspense } from "react";
+import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import {
   Languages,
@@ -179,11 +180,19 @@ function App() {
   const [theme, setTheme] = useState(initialTheme);
   const dark = theme === "dark";
   function update(l, h) {
-    applyPrefs(l, h);
-    setLang(l);
-    setTheme(h);
-    localStorage.setItem("mt-lang", l);
-    localStorage.setItem("mt-theme", h);
+    function apply() {
+      applyPrefs(l, h);
+      setLang(l);
+      setTheme(h);
+      localStorage.setItem("mt-lang", l);
+      localStorage.setItem("mt-theme", h);
+    }
+    if (
+      !matchMedia("(prefers-reduced-motion: reduce)").matches &&
+      document.startViewTransition
+    ) {
+      document.startViewTransition(() => flushSync(apply));
+    } else apply();
   }
   const controls = (
     <div className="prefs" dir="ltr">

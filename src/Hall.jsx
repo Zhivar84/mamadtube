@@ -8,7 +8,8 @@ import {
   Radio,
   Headphones,
   House,
-  ArrowUpRight,
+  Eye,
+  EyeOff,
   ChevronDown,
   ChevronLeft,
   LogOut,
@@ -26,7 +27,8 @@ import {
 } from "lucide-react";
 import { api } from "./api";
 import "./inside.css";
-import { SectionArt, tileColors } from "./SectionArt";
+import { Dashboard, Member } from "./Dashboard";
+import { SectionArt } from "./SectionArt";
 
 const Live = lazy(() => import("./Live"));
 const pages = {
@@ -341,69 +343,16 @@ function Timeline({ kind, user, revision }) {
   );
 }
 
-const routes = { home: ["خانه", House], ...pages };
-function followPointer(event) {
-  if (event.pointerType !== "mouse") return;
-  const tile = event.currentTarget;
-  const bounds = tile.getBoundingClientRect();
-  const x = (event.clientX - bounds.left) / bounds.width;
-  const y = (event.clientY - bounds.top) / bounds.height;
-  tile.style.setProperty("--x", x * 100 + "%");
-  tile.style.setProperty("--y", y * 100 + "%");
-  tile.style.setProperty("--rx", (0.5 - y) * 8 + "deg");
-  tile.style.setProperty("--ry", (x - 0.5) * 8 + "deg");
-}
-function Dashboard({ user, online, open, go }) {
-  const locale = isEnglish() ? "en-US" : "fa-IR";
-  const today = new Intl.DateTimeFormat(locale, {
-    weekday: "long",
-    month: "long",
-    day: "numeric",
-  }).format(new Date());
-  return (
-    <section className="launchpad">
-      <div className="welcome">
-        <div>
-          <h1>
-            {t("سلام،")} <bdi>{user.name}</bdi>
-          </h1>
-          <p>{today}</p>
-        </div>
-        <button
-          className="presence"
-          onClick={() => open("people")}
-          disabled={!online}
-        >
-          <i className={online ? "connected" : ""} />
-          {online
-            ? online.length.toLocaleString(locale) + " " + t("آنلاین")
-            : t("در حال اتصال")}
-        </button>
-      </div>
-      <div className="tiles">
-        {Object.entries(pages).map(([id, [label]]) => (
-          <button
-            key={id}
-            className="tile"
-            data-kind={id}
-            style={{ "--rgb": tileColors[id] }}
-            onClick={() => go(id)}
-            onPointerMove={followPointer}
-          >
-            <SectionArt kind={id} />
-            <span className="caption">
-              {t(label)}
-              <span className="jump">
-                <ArrowUpRight />
-              </span>
-            </span>
-          </button>
-        ))}
-      </div>
-    </section>
-  );
-}
-function Sheet({ page, open, user, online, logout }) {
+const routes = {
+  chat: pages.chat,
+  posts: pages.posts,
+  videos: pages.videos,
+  home: ["خانه", House],
+  files: pages.files,
+  stream: pages.stream,
+  voice: pages.voice,
+};
+function Sheet({ page, open, user, online, logout, shareArea, toggleArea }) {
   const dialog = useRef(null);
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
@@ -474,21 +423,26 @@ function Sheet({ page, open, user, online, logout }) {
               <bdi>{user.name}</bdi>
               <small>{t(user.isAdmin ? "مدیر" : "عضو")}</small>
             </div>
-            {!!user.isAdmin &&
-              action(<UserPlus />, "دعوت از دوستان", () => open("invite"))}
+            {action(<UserPlus />, "دعوت از دوستان", () => open("invite"))}
+            <button
+              type="button"
+              className="action"
+              role="switch"
+              aria-checked={shareArea}
+              onClick={toggleArea}
+            >
+              {shareArea ? <Eye /> : <EyeOff />}
+              {t("نمایش بخش فعلی به اعضا")}
+              <span className="switch-track" />
+            </button>
             {action(<KeyRound />, "تغییر رمز", () => open("password"))}
             {action(<LogOut />, "خروج", () => run(logout))}
           </>
         )}
         {page === "people" && (
           <div className="roster">
-            {online?.map((name) => (
-              <div className="identity" key={name}>
-                <span className="avatar">{name[0]}</span>
-                <bdi>{name}</bdi>
-                {name === user.name && t("(تو)")}
-                <i className="connected" />
-              </div>
+            {online?.map((person) => (
+              <Member key={person.id} person={person} user={user} />
             ))}
           </div>
         )}
@@ -583,8 +537,28 @@ export default function Hall({ user, onLogout, controls }) {
   const live = kind === "stream" || kind === "voice";
   const connection = mode === "voice" ? "voice" : "stream";
   const home = kind === "home";
+  const preference = "mt-area-" + user.id;
+  const [shareArea, setShareArea] = useState(
+    () => localStorage.getItem(preference) !== "hidden",
+  );
+  function toggleArea() {
+    localStorage.setItem(preference, shareArea ? "hidden" : "visible");
+    setShareArea(!shareArea);
+  }
   useEffect(() => {
-    const stream = new EventSource("/api/events");
+    function sync(event) {
+      if (event.key === preference || event.key === null)
+        setShareArea(localStorage.getItem(preference) !== "hidden");
+    }
+    window.addEventListener("storage", sync);
+    return () => window.removeEventListener("storage", sync);
+  }, [preference]);
+  const area = shareArea ? (mode === "voice" ? "call" : mode || kind) : "";
+
+  useEffect(() => {
+    const stream = new EventSource(
+      "/api/events?area=" + encodeURIComponent(area),
+    );
     stream.onmessage = () => setRevision((v) => v + 1);
     stream.addEventListener("presence", (e) => setOnline(JSON.parse(e.data)));
     stream.onopen = () => setRevision((v) => v + 1);
@@ -597,7 +571,7 @@ export default function Hall({ user, onLogout, controls }) {
         .catch(() => {});
     };
     return () => stream.close();
-  }, []);
+  }, [area]);
   function go(id) {
     if (mode && (id === "voice" || id === "stream") && id !== connection) {
       setMsg("اول ارتباط فعلی رو قطع کن.");
@@ -644,6 +618,8 @@ export default function Hall({ user, onLogout, controls }) {
           user={user}
           online={online}
           logout={logout}
+          shareArea={shareArea}
+          toggleArea={toggleArea}
         />
       )}
       <main>
@@ -675,7 +651,13 @@ export default function Hall({ user, onLogout, controls }) {
           </button>
         )}
         {home ? (
-          <Dashboard user={user} online={online} open={open} go={go} />
+          <Dashboard
+            user={user}
+            online={online}
+            open={open}
+            go={go}
+            revision={revision}
+          />
         ) : (
           !live && (
             <Timeline key={kind} kind={kind} user={user} revision={revision} />
