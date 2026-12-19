@@ -2,6 +2,7 @@ import { lookup } from "node:dns/promises";
 import net from "node:net";
 import dgram from "node:dgram";
 import fs from "node:fs";
+import os from "node:os";
 import { randomBytes } from "node:crypto";
 
 const env = fs.readFileSync(".env", "utf8");
@@ -80,6 +81,31 @@ if (process.argv[2] === "app") {
   for (const x of [http, tcp, udp])
     if (!Number.isInteger(x) || x < 1024 || x > 65535)
       throw Error("Bad SFU port");
+  // Bind strictly to the matching non-loopback interface so duplicate TUN/VPN
+  // addresses (e.g. ctunnel/WireGuard) never break LiveKit startup.
+  let boundIface = null;
+  for (const [name, addrs] of Object.entries(os.networkInterfaces())) {
+    if (
+      addrs?.some(
+        (a) => a.family === "IPv4" && !a.internal && a.address === ip,
+      )
+    ) {
+      boundIface = name;
+      break;
+    }
+  }
+  const bindYaml = boundIface
+    ? [
+        "  ips:",
+        "    includes:",
+        '      - "' + ip + '/32"',
+        "  interfaces:",
+        "    includes:",
+        '      - "' + boundIface + '"',
+      ]
+    : [];
+  if (boundIface)
+    console.error("SFU media bound to " + boundIface + " (" + ip + ")");
   fs.writeFileSync(
     dir + "livekit.yaml",
     [
@@ -89,6 +115,7 @@ if (process.argv[2] === "app") {
       "  tcp_port: " + tcp,
       "  udp_port: " + udp,
       "  node_ip: " + ip,
+      ...bindYaml,
       "keys:",
       '  "' + key + '": "' + secret + '"',
       "room:",

@@ -40,7 +40,7 @@ if [[ "${2:-}" != --check ]]; then
      echo "پورت ۸۰ یا ۴۴۳ اشغال شده. بخش پراکسی موجود در README رو ببین.";exit 1
    fi
  fi
- sudo -v
+ sudo -n true 2>/dev/null || sudo -v
  if ! systemctl is-active --quiet mamadtube;then
    node ports.js app
    port=$(node --env-file=.env -p 'process.env.PORT')
@@ -91,12 +91,11 @@ if [[ "${2:-}" != --check && "${SUBDOMAIN_ONLY:-0}" != 1 ]]; then
  else
   candidate="www.$domain"
  fi
+ dot_count="${domain//[^.]/}"
  if [[ "$candidate" == *.* ]] && getent ahosts "$candidate" >/dev/null 2>&1; then
-  alias_block="$candidate {
-  redir https://$domain{uri} permanent
-}"
+  alias_block=$'\n'"$candidate {"$'\n'"  redir https://$domain{uri} permanent"$'\n'"}"
   echo "Redirect enabled: https://$candidate → https://$domain"
- elif [[ "$domain" != www.* ]]; then
+ elif [[ "$domain" != www.* && "${#dot_count}" -eq 1 ]]; then
   echo "نکته: رکورد DNS برای $candidate پیدا نشد. بعد از افزودن رکورد www در کلادفلر، دوباره bash domain.sh $domain را اجرا کن."
  fi
 fi
@@ -107,8 +106,7 @@ cat > "$runtime/Caddyfile.new" <<CONF
 $domain {
   $rtc
   reverse_proxy 127.0.0.1:$port
-}
-$alias_block
+}$alias_block
 CONF
 "$runtime/caddy" validate --adapter caddyfile --config "$runtime/Caddyfile.new"
 mv "$runtime/Caddyfile.new" "$runtime/Caddyfile"
