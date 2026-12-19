@@ -21,7 +21,7 @@ export async function rollingReplay(video, audios, fail) {
       if (t.encoder.state !== "closed") t.encoder.close();
       t.packets.length = 0;
     }
-    ctx.close();
+    ctx.close().catch(() => {});
   }
   function error(e) {
     if (!stopped) {

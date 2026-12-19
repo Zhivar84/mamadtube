@@ -213,6 +213,49 @@ const english = {
   "سرور صدای زنده و استریم هنوز به این نسخه وصل نشده.":
     "Live audio and video are not connected in this preview yet.",
   "نوع اتصال معتبر نیست.": "Invalid connection type.",
+  "اتصال به سرور LiveKit برقرار نشد.": "Could not connect to the LiveKit server.",
+  "در حال اتصال به اتاق…": "Connecting to room…",
+  "میکروفون روشن نشد. فعلاً می‌توانی بشنوی.":
+    "Microphone unavailable. You are connected in listen-only mode.",
+  "برای پخش صدا دوباره روی دکمه صدا بزن.":
+    "Tap Listen again to enable audio playback.",
+  "برای استفاده از ویس و استریم، تنظیمات LiveKit SFU را در فایل .env وارد کن.":
+    "Configure LIVEKIT_URL, LIVEKIT_API_KEY and LIVEKIT_API_SECRET in .env to enable LiveKit SFU rooms.",
+  "بیننده": "viewer",
+  "نفر": "in room",
+  "خالی": "Empty",
+  "پروفایل من": "My profile",
+  پروفایل: "Profile",
+  "مشاهده پروفایل": "View profile",
+  "نام نمایشی": "Display name",
+  "درباره من": "Bio",
+  "یه معرفی کوتاه درباره خودت بنویس…": "Write a short bio about yourself…",
+  "تغییر عکس پروفایل": "Change profile photo",
+  "حذف عکس پروفایل": "Remove profile photo",
+  "حجم عکس پروفایل نباید بیشتر از ۵ مگابایت باشد.":
+    "Profile photo must be 5 MB or smaller.",
+  "نام نمایشی باید حداکثر ۴۰ نویسه باشد.":
+    "Display name must be 40 characters or fewer.",
+  "درباره من باید حداکثر ۲۴۰ نویسه باشد.":
+    "Bio must be 240 characters or fewer.",
+  "در حال آپلود عکس…": "Uploading photo…",
+  "در حال ذخیره…": "Saving…",
+  "ذخیره شد": "Saved",
+  "ذخیره پروفایل": "Save profile",
+  "این عضو هنوز توضیحی ننوشته.": "This member has not added a bio yet.",
+  ویرایش: "Edit",
+  حذف: "Delete",
+  "تأیید حذف": "Confirm",
+  کپی: "Copy",
+  "کپی شد.": "Copied.",
+  ذخیره: "Save",
+  "ویرایش شده": "edited",
+  "جست‌وجو در پیام‌ها…": "Search messages…",
+  "جست‌وجو": "Search",
+  "پیامی پیدا نشد.": "No matching messages.",
+  "خروج از گروه": "Leave group",
+  "سازندهٔ گروه نمی‌تواند گروه را ترک کند.":
+    "The group owner cannot leave the group.",
 };
 export const isEnglish = () => document.documentElement.lang === "en";
 export const t = (value) => (isEnglish() ? (english[value] ?? value) : value);

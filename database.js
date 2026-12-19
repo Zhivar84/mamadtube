@@ -84,6 +84,15 @@ CREATE TABLE IF NOT EXISTS members(gid INTEGER REFERENCES circles(id),uid INTEGE
 CREATE TABLE IF NOT EXISTS voiceRooms(id INTEGER PRIMARY KEY,name TEXT UNIQUE NOT NULL);
 INSERT OR IGNORE INTO voiceRooms VALUES(1,'Lobby');
 `);
+const userFields = db.prepare("PRAGMA table_info(users)").all();
+if (!userFields.some((f) => f.name === "display_name"))
+  db.exec("ALTER TABLE users ADD COLUMN display_name TEXT");
+if (!userFields.some((f) => f.name === "bio"))
+  db.exec("ALTER TABLE users ADD COLUMN bio TEXT");
+if (!userFields.some((f) => f.name === "avatar"))
+  db.exec("ALTER TABLE users ADD COLUMN avatar TEXT REFERENCES files(id)");
 if (!fields.some((f) => f.name === "gid"))
   db.exec("ALTER TABLE entries ADD COLUMN gid INTEGER REFERENCES circles(id)");
+if (!fields.some((f) => f.name === "edited"))
+  db.exec("ALTER TABLE entries ADD COLUMN edited INTEGER");
 db.exec("CREATE INDEX IF NOT EXISTS circle_messages ON entries(gid,id)");

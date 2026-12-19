@@ -25,6 +25,10 @@ import {
   FileText,
   X,
   Copy,
+  UserRound,
+  Pencil,
+  Trash2,
+  Search,
 } from "lucide-react";
 import { api, listen, fileUrl, storage } from "./api";
 import "./inside.css";
@@ -32,6 +36,8 @@ import Landscape from "./Landscape";
 import { ChatChoice, Contacts, Picker, useContacts } from "./ChatTools";
 import { Dashboard, Member } from "./Dashboard";
 import { SectionArt } from "./SectionArt";
+import { Avatar, displayLabel } from "./Avatar";
+import { Profile } from "./Profile";
 
 const Live = lazy(() => import("./Live"));
 const pages = {
@@ -94,7 +100,9 @@ function Composer({ kind, onSent, peer, reply, setReply }) {
     if (reply) field.current?.focus();
   }, [reply]);
   function insert(icon) {
-    const { selectionStart: start, selectionEnd: end } = field.current;
+    if (!field.current) return;
+    const start = field.current.selectionStart ?? text.length;
+    const end = field.current.selectionEnd ?? text.length;
     const updated = text.slice(0, start) + icon + text.slice(end);
     if (updated.length > 4000) return;
     setText(updated);
@@ -178,7 +186,7 @@ function Composer({ kind, onSent, peer, reply, setReply }) {
     <form className="composer" onSubmit={send}>
       {reply && (
         <Quote
-          name={reply.name}
+          name={reply.displayName || reply.name}
           text={reply.body}
           clear={() => setReply(null)}
         />
@@ -256,7 +264,7 @@ function Composer({ kind, onSent, peer, reply, setReply }) {
             peer
               ? t(peer.group ? "پیام به گروه" : "پیام خصوصی به") +
                 " " +
-                peer.name
+                displayLabel(peer)
               : t(pages[kind][3])
           }
           onChange={(e) => setText(e.target.value)}
@@ -288,38 +296,132 @@ function Composer({ kind, onSent, peer, reply, setReply }) {
     </form>
   );
 }
-function Item({ item, kind, user, like, choose, setReply }) {
+function Item({
+  item,
+  kind,
+  user,
+  like,
+  editItem,
+  deleteItem,
+  viewProfile,
+  setReply,
+}) {
   const path = fileUrl(item);
+  const mine = user.id === item.uid;
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(item.body || "");
+  const [saving, setSaving] = useState(false);
+  const [confirmDel, setConfirmDel] = useState(false);
+  const [copied, setCopied] = useState(false);
   const time = new Date(item.created).toLocaleString(
     isEnglish() ? "en-US" : "fa-IR",
     { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" },
   );
+  async function saveEdit(e) {
+    e.preventDefault();
+    if (saving) return;
+    setSaving(true);
+    try {
+      const ok = await editItem(item.id, draft);
+      if (ok) setEditing(false);
+    } finally {
+      setSaving(false);
+    }
+  }
   return (
-    <article className={user.id === item.uid ? "mine" : ""}>
+    <article className={mine ? "mine" : ""}>
       <header>
-        <span className="avatar">{item.name[0]}</span>
-        {kind === "chat" && item.uid !== user.id ? (
-          <button
-            className="sender"
-            onClick={() => choose({ id: item.uid, name: item.name })}
-          >
-            <bdi>{item.name}</bdi>
-          </button>
-        ) : (
-          <bdi>{item.name}</bdi>
-        )}
-        <time>{time}</time>
-        {kind === "chat" && (
-          <button
-            className="reply"
-            aria-label={t("پاسخ")}
-            onClick={() => setReply(item)}
-          >
-            <Reply />
-          </button>
-        )}
+        <button
+          type="button"
+          className="sender-wrap"
+          aria-label={t("مشاهده پروفایل") + " " + displayLabel(item)}
+          onClick={() => viewProfile(item.uid)}
+        >
+          <Avatar person={item} />
+          <bdi>{displayLabel(item)}</bdi>
+        </button>
+        <time className="article-time">
+          {time}
+          {item.edited ? (
+            <span className="edited-mark">({t("ویرایش شده")})</span>
+          ) : null}
+        </time>
+        <div className="item-actions">
+          {item.body && (
+            <button
+              type="button"
+              aria-label={copied ? t("کپی شد.") : t("کپی")}
+              onClick={() => {
+                navigator.clipboard
+                  ?.writeText(item.body)
+                  .then(() => {
+                    setCopied(true);
+                    setTimeout(() => setCopied(false), 1500);
+                  })
+                  .catch(() => {});
+              }}
+            >
+              {copied ? <Check /> : <Copy />}
+            </button>
+          )}
+          {kind === "chat" && (
+            <button
+              type="button"
+              className="reply"
+              aria-label={t("پاسخ")}
+              onClick={() => setReply(item)}
+            >
+              <Reply />
+            </button>
+          )}
+          {mine && !editing && (
+            <button
+              type="button"
+              aria-label={t("ویرایش")}
+              onClick={() => {
+                setDraft(item.body || "");
+                setEditing(true);
+                setConfirmDel(false);
+              }}
+            >
+              <Pencil />
+            </button>
+          )}
+          {mine &&
+            (confirmDel ? (
+              <>
+                <button
+                  type="button"
+                  className="confirm-del"
+                  onClick={() => deleteItem(item.id)}
+                >
+                  {t("تأیید حذف")}
+                </button>
+                <button
+                  type="button"
+                  aria-label={t("انصراف")}
+                  onClick={() => setConfirmDel(false)}
+                >
+                  <X />
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                aria-label={t("حذف")}
+                onClick={() => setConfirmDel(true)}
+              >
+                <Trash2 />
+              </button>
+            ))}
+        </div>
       </header>
-      {item.reply && <Quote name={item.replyName} text={item.replyText} />}
+      {item.reply && (
+        <Quote
+          name={item.replyDisplayName || item.replyName}
+          text={item.replyText}
+        />
+      )}
       {item.art && (
         <img
           className={"sent-art " + item.style}
@@ -327,7 +429,32 @@ function Item({ item, kind, user, like, choose, setReply }) {
           alt={t(item.style === "gif" ? "گیف" : "ایموجی")}
         />
       )}
-      {item.body && <p dir="auto">{item.body}</p>}
+      {editing ? (
+        <form className="edit-box" onSubmit={saveEdit}>
+          <textarea
+            dir="auto"
+            maxLength={4000}
+            value={draft}
+            disabled={saving}
+            onChange={(e) => setDraft(e.target.value)}
+          />
+          <div>
+            <button
+              type="button"
+              className="soft"
+              disabled={saving}
+              onClick={() => setEditing(false)}
+            >
+              {t("انصراف")}
+            </button>
+            <button type="submit" className="primary" disabled={saving}>
+              {t("ذخیره")}
+            </button>
+          </div>
+        </form>
+      ) : (
+        item.body && <p dir="auto">{item.body}</p>
+      )}
       {item.file && (
         <>
           {kind !== "files" &&
@@ -359,25 +486,30 @@ function Item({ item, kind, user, like, choose, setReply }) {
     </article>
   );
 }
-function Timeline({ kind, user, revision, peer, choose }) {
+function Timeline({ kind, user, revision, peer, choose, viewProfile }) {
   const [items, setItems] = useState(null),
     [error, setError] = useState(""),
     [more, setMore] = useState(false);
   const [reply, setReply] = useState(null);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
   const list = useRef(null);
   const chat = kind === "chat";
   const follow = useRef(true);
   const latest = useRef(0);
   const loadedOlder = useRef(false);
-  async function load(before) {
+  async function load(before, qOverride) {
     const requestId = before ? null : ++latest.current;
+    const activeQ = (qOverride !== undefined ? qOverride : searchQuery).trim();
     try {
       const query = new URLSearchParams();
       if (peer) query.set(peer.group ? "group" : "peer", peer.id);
       if (before) query.set("before", before);
+      if (activeQ) query.set("q", activeQ);
       const data = await api("items/" + kind + (query.size ? "?" + query : ""));
       if (requestId !== latest.current && !before) return;
       setItems((prev) => {
+        if (activeQ && !before) return data;
         if (!prev || (!data.length && !before)) return data;
         const unique = new Map(prev.map((row) => [row.id, row]));
         for (const row of data) unique.set(row.id, row);
@@ -393,8 +525,45 @@ function Timeline({ kind, user, revision, peer, choose }) {
   useEffect(() => {
     load();
   }, [revision]);
+  useEffect(() => {
+    if (!searchOpen) return;
+    const timer = setTimeout(() => {
+      loadedOlder.current = false;
+      load(undefined, searchQuery);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [searchQuery, searchOpen]);
+  async function editItem(id, body) {
+    try {
+      const updated = await api("items/" + id + "/edit", { body });
+      setItems((prev) =>
+        prev
+          ? prev.map((row) =>
+              row.id === id
+                ? { ...row, body: updated.body, edited: updated.edited }
+                : row,
+            )
+          : prev,
+      );
+      setError("");
+      return true;
+    } catch (e) {
+      setError(e.message);
+      return false;
+    }
+  }
+  async function deleteItem(id) {
+    try {
+      await api("items/" + id + "/delete", {});
+      setItems((prev) => (prev ? prev.filter((row) => row.id !== id) : prev));
+      setReply((r) => (r?.id === id ? null : r));
+      setError("");
+    } catch (e) {
+      setError(e.message);
+    }
+  }
   function followChat() {
-    if (chat && follow.current && list.current)
+    if (chat && !searchQuery.trim() && follow.current && list.current)
       list.current.scrollTop = list.current.scrollHeight;
   }
   useEffect(followChat, [items]);
@@ -424,12 +593,46 @@ function Timeline({ kind, user, revision, peer, choose }) {
       kind={kind}
       onSent={() => {
         follow.current = true;
-        load();
+        if (searchQuery) {
+          setSearchQuery("");
+          setSearchOpen(false);
+          load(undefined, "");
+        } else load();
       }}
     />
   );
   return (
     <div className={"timeline " + kind}>
+      {chat && (
+        <div className="chat-search">
+          <Search />
+          <input
+            type="search"
+            maxLength={100}
+            value={searchQuery}
+            placeholder={t("جست‌وجو در پیام‌ها…")}
+            aria-label={t("جست‌وجو")}
+            onChange={(e) => {
+              setSearchOpen(true);
+              setSearchQuery(e.target.value);
+            }}
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              className="icon"
+              aria-label={t("بستن")}
+              onClick={() => {
+                setSearchQuery("");
+                setSearchOpen(false);
+                load(undefined, "");
+              }}
+            >
+              <X />
+            </button>
+          )}
+        </div>
+      )}
       {!chat && form}
       {error && <div role="alert">{error}</div>}
       <div
@@ -449,26 +652,55 @@ function Timeline({ kind, user, revision, peer, choose }) {
         ) : items.length === 0 ? (
           <div className="empty">
             <SectionArt kind={kind} />
-            <h2>{peer ? <bdi>{peer.name}</bdi> : t(pages[kind][0])}</h2>
-            <p>
-              {peer
-                ? t(
-                    peer.group
-                      ? "فقط اعضای گروه پیام‌ها رو می‌بینن."
-                      : "این گفت‌وگو بین شما دوتاست.",
-                  )
-                : t(pages[kind][2])}
-            </p>
+            <h2>
+              {searchQuery.trim()
+                ? t("پیامی پیدا نشد.")
+                : peer
+                  ? <bdi>{displayLabel(peer)}</bdi>
+                  : t(pages[kind][0])}
+            </h2>
+            {!searchQuery.trim() && (
+              <p>
+                {peer
+                  ? t(
+                      peer.group
+                        ? "فقط اعضای گروه پیام‌ها رو می‌بینن."
+                        : "این گفت‌وگو بین شما دوتاست.",
+                    )
+                  : t(pages[kind][2])}
+              </p>
+            )}
           </div>
         ) : (
           (chat ? [...items].reverse() : items).map((item) => (
             <Item
               key={item.id}
-              {...{ user, kind, item, choose, setReply }}
+              {...{
+                user,
+                kind,
+                item,
+                choose,
+                viewProfile,
+                setReply,
+                editItem,
+                deleteItem,
+              }}
               like={async () => {
                 try {
-                  await api("like/" + item.id, {});
-                  await load();
+                  const res = await api("like/" + item.id, {});
+                  if (typeof res?.likes === "number") {
+                    setItems((prev) =>
+                      prev
+                        ? prev.map((row) =>
+                            row.id === item.id
+                              ? { ...row, likes: res.likes, liked: res.liked }
+                              : row,
+                          )
+                        : prev,
+                    );
+                  } else {
+                    await load();
+                  }
                 } catch (e) {
                   setError(e.message);
                 }
@@ -496,10 +728,13 @@ function Sheet({
   peer,
   contacts,
   choose,
+  viewProfile,
+  profileId,
   retry,
   page,
   open,
   user,
+  onUser,
   online,
   logout,
   shareArea,
@@ -543,7 +778,7 @@ function Sheet({
   const [search, filter] = useState("");
   const [existing, setExisting] = useState(null);
   useEffect(() => {
-    if (page === "add")
+    if (page === "add" && peer?.id)
       api("groups/" + peer.id + "/members")
         .then(setExisting)
         .catch((e) => setError(e.message));
@@ -570,6 +805,7 @@ function Sheet({
     newchat: "گفت‌وگوی جدید",
     contacts: "چت خصوصی",
     account: "حساب کاربری",
+    profile: !profileId || profileId === user.id ? "پروفایل من" : "پروفایل",
     invite: "دعوت از دوستان",
     password: "تغییر رمز",
     people: "اعضای آنلاین",
@@ -623,11 +859,16 @@ function Sheet({
         </div>
         {page === "account" && (
           <>
-            <div className="identity">
-              <span className="avatar">{user.name[0]}</span>
-              <bdi>{user.name}</bdi>
+            <button
+              type="button"
+              className="identity identity-btn"
+              onClick={() => viewProfile(user.id)}
+            >
+              <Avatar person={user} />
+              <bdi>{displayLabel(user)}</bdi>
               <small>{t(user.isAdmin ? "مدیر" : "عضو")}</small>
-            </div>
+            </button>
+            {action(<UserRound />, "پروفایل من", () => viewProfile(user.id))}
             {action(<UserPlus />, "دعوت از دوستان", () => open("invite"))}
             <button
               type="button"
@@ -643,6 +884,15 @@ function Sheet({
             {action(<KeyRound />, "تغییر رمز", () => open("password"))}
             {action(<LogOut />, "خروج", () => run(logout))}
           </>
+        )}
+        {page === "profile" && (
+          <Profile
+            user={user}
+            targetId={profileId}
+            onUser={onUser}
+            choose={choose}
+            open={open}
+          />
         )}
         {page === "newchat" && (
           <>
@@ -680,7 +930,9 @@ function Sheet({
                 className="action group-option"
                 onClick={() => choose({ ...g, group: true })}
               >
-                <span className="avatar">{g.name[0]}</span>
+                <span className="avatar">
+                  {Array.from(g.name || "?")[0]}
+                </span>
                 <bdi>{g.name}</bdi>
                 <small>
                   {g.total.toLocaleString(isEnglish() ? "en" : "fa")} {t("عضو")}
@@ -731,7 +983,7 @@ function Sheet({
               available.map((c) => (
                 <label key={c.id} className="action pick-member">
                   <input type="checkbox" name="ids" value={c.id} />
-                  <bdi>{c.name}</bdi>
+                  <bdi>{displayLabel(c)}</bdi>
                 </label>
               ))
             ) : (
@@ -752,7 +1004,9 @@ function Sheet({
           </form>
         )}
         {page === "contacts" && (
-          <Contacts {...{ contacts, choose, open, online, retry }} />
+          <Contacts
+            {...{ contacts, choose, viewProfile, open, online, retry }}
+          />
         )}
         {page === "people" && (
           <div className="roster">
@@ -762,6 +1016,7 @@ function Sheet({
                 person={person}
                 user={user}
                 choose={choose}
+                viewProfile={viewProfile}
               />
             ))}
           </div>
@@ -955,16 +1210,21 @@ function Sheet({
   );
 }
 
-export default function Hall({ user, onLogout, controls }) {
+export default function Hall({ user, onUser, onLogout, controls }) {
   const [kind, setKind] = useState("home"),
     [mode, setMode] = useState(null);
   const [sheet, open] = useState(null),
+    [profileId, setProfileId] = useState(null),
     [online, setOnline] = useState(null);
   const [revision, setRevision] = useState(0),
     [msg, setMsg] = useState("");
   const [peer, setPeer] = useState(null);
   const contacts = useContacts(revision);
   const [myGroups, setMyGroups] = useState([]);
+  function viewProfile(id) {
+    setProfileId(id || user.id);
+    open("profile");
+  }
   useEffect(() => {
     if (kind !== "chat" || !peer?.group) return;
     let active = true;
@@ -1041,8 +1301,8 @@ export default function Hall({ user, onLogout, controls }) {
           aria-haspopup="dialog"
           onClick={() => open("account")}
         >
-          <span className="avatar">{user.name[0]}</span>
-          <bdi>{user.name}</bdi>
+          <Avatar person={user} />
+          <bdi>{displayLabel(user)}</bdi>
           <ChevronDown />
         </button>
       </header>
@@ -1050,12 +1310,15 @@ export default function Hall({ user, onLogout, controls }) {
         <Sheet
           peer={peer}
           choose={choose}
+          viewProfile={viewProfile}
+          profileId={profileId}
           contacts={contacts}
           retry={() => setRevision((v) => v + 1)}
-          key={sheet}
+          key={sheet + (sheet === "profile" ? "-" + profileId : "")}
           page={sheet}
           open={open}
           user={user}
+          onUser={onUser}
           online={online}
           logout={logout}
           shareArea={shareArea}
@@ -1102,6 +1365,22 @@ export default function Hall({ user, onLogout, controls }) {
                 <UserPlus />
               </button>
             )}
+            {peer.group && peer.owner !== user.id && (
+              <button
+                className="soft"
+                onClick={async () => {
+                  try {
+                    await api("groups/" + peer.id + "/leave", {});
+                    choose(null);
+                    setRevision((v) => v + 1);
+                  } catch (e) {
+                    setMsg(e.message);
+                  }
+                }}
+              >
+                {t("خروج از گروه")}
+              </button>
+            )}
           </div>
         )}
         {kind === "chat" && peer?.group && myGroups.length > 1 && (
@@ -1117,7 +1396,7 @@ export default function Hall({ user, onLogout, controls }) {
             ))}
           </div>
         )}
-        {msg && mode && <p role="status">{t(msg)}</p>}
+        {msg && <p role="status">{t(msg)}</p>}
         {mode && !live && (
           <button className="resume" onClick={() => go(connection)}>
             <i className="connected" />
@@ -1127,6 +1406,7 @@ export default function Hall({ user, onLogout, controls }) {
         {home ? (
           <Dashboard
             choose={choose}
+            viewProfile={viewProfile}
             user={user}
             online={online}
             open={open}
@@ -1147,6 +1427,7 @@ export default function Hall({ user, onLogout, controls }) {
               revision={revision}
               peer={kind === "chat" ? peer : null}
               choose={choose}
+              viewProfile={viewProfile}
             />
           )
         )}

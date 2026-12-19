@@ -4,11 +4,13 @@ import {
   MessagesSquare,
   Plus,
   Smile,
+  UserRound,
   UsersRound,
   X,
 } from "lucide-react";
 import { api, fileUrl } from "./api";
 import { t } from "./i18n";
+import { Avatar, displayLabel } from "./Avatar";
 import "./chat.css";
 
 export function useContacts(revision) {
@@ -58,7 +60,7 @@ export function ChatChoice({ peer, choose, open, unread }) {
     </div>
   );
 }
-export function Contacts({ contacts, choose, open, online, retry }) {
+export function Contacts({ contacts, choose, viewProfile, open, online, retry }) {
   if (contacts === false)
     return (
       <button className="soft" onClick={retry}>
@@ -76,20 +78,31 @@ export function Contacts({ contacts, choose, open, online, retry }) {
   return (
     <div className="roster">
       {contacts.map((person) => (
-        <button
-          type="button"
-          className="action contact"
-          key={person.id}
-          onClick={() => choose(person)}
-        >
-          <span className="avatar">{person.name[0]}</span>
-          <bdi>{person.name}</bdi>
-          {online?.some((p) => p.id === person.id) && (
-            <i className="connected" />
+        <div className="contact-row" key={person.id}>
+          <button
+            type="button"
+            className="action contact"
+            onClick={() => choose(person)}
+          >
+            <Avatar person={person} />
+            <bdi>{displayLabel(person)}</bdi>
+            {online?.some((p) => p.id === person.id) && (
+              <i className="connected" />
+            )}
+            {person.unread > 0 && <em>{person.unread}</em>}
+            <MessagesSquare />
+          </button>
+          {viewProfile && (
+            <button
+              type="button"
+              className="icon profile-btn"
+              aria-label={t("مشاهده پروفایل") + " " + displayLabel(person)}
+              onClick={() => viewProfile(person.id)}
+            >
+              <UserRound />
+            </button>
           )}
-          {person.unread > 0 && <em>{person.unread}</em>}
-          <MessagesSquare />
-        </button>
+        </div>
       ))}
     </div>
   );

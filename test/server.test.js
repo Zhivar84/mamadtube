@@ -508,3 +508,285 @@ test(
     assert.equal(legacyMember.isAdmin, 0);
   },
 );
+
+test(
+  "Profile, avatar validation, LiveKit SFU room isolation, chat edit/delete/search and MIME fallback",
+  { timeout: 30000 },
+  async (t) => {
+    mkdirSync("storage", { recursive: true });
+    const data = mkdtempSync("storage/testing-ext-");
+    const env = {
+      ...process.env,
+      HALL_DATA: data,
+      PORT: "0",
+      LIVEKIT_URL: "wss://sfu.example.com",
+      LIVEKIT_API_KEY: "testkey",
+      LIVEKIT_API_SECRET: randomBytes(32).toString("hex"),
+    };
+    const server = spawn(process.execPath, ["server.js"], {
+      env,
+      stdio: ["ignore", "pipe", "inherit"],
+    });
+    t.after(async () => {
+      if (server.exitCode === null) {
+        server.kill();
+        await once(server, "exit");
+      }
+      rmSync(data, { recursive: true, force: true });
+    });
+    const [msg] = await once(server.stdout, "data");
+    const base =
+      "http://127.0.0.1:" + msg.toString().trim().split(" ").at(-1) + "/api/";
+    const req = (url, body, cookie = "", headers = {}) => {
+      const raw = Buffer.isBuffer(body);
+      return fetch(base + url, {
+        method: raw ? "PUT" : body ? "POST" : "GET",
+        headers: {
+          cookie,
+          "x-hall": "1",
+          "content-type": raw ? "application/octet-stream" : "application/json",
+          ...headers,
+        },
+        body: raw ? body : body ? JSON.stringify(body) : undefined,
+      });
+    };
+    const invite = execFileSync(process.execPath, ["invite.js"], { env })
+      .toString()
+      .trim();
+    const aJoin = await req("join", {
+      name: "admin",
+      password: "secure-password-1",
+      invite,
+    });
+    const aCookie = aJoin.headers.get("set-cookie").split(";")[0];
+    const inv2 = (await (await req("invite", {}, aCookie)).json()).code;
+    const bJoin = await req("join", {
+      name: "sara",
+      password: "secure-password-2",
+      invite: inv2,
+    });
+    const bCookie = bJoin.headers.get("set-cookie").split(";")[0];
+    const inv3 = (await (await req("invite", {}, aCookie)).json()).code;
+    const cJoin = await req("join", {
+      name: "reza",
+      password: "secure-password-3",
+      invite: inv3,
+    });
+    const cCookie = cJoin.headers.get("set-cookie").split(";")[0];
+
+    // Helper to upload a small file
+    const upload = async (filename, mime, bytes, cookie) => {
+      const meta = await (
+        await req("upload", { filename, mime, size: bytes.length }, cookie)
+      ).json();
+      assert.equal(
+        (await req("upload/" + meta.id + "?offset=0", bytes, cookie)).status,
+        200,
+      );
+      return meta.id;
+    };
+
+    // 1. Profile CRUD & avatar magic-byte validation
+    const badAvatar = await upload(
+      "fake.png",
+      "image/png",
+      Buffer.from("not actually a png file"),
+      aCookie,
+    );
+    assert.equal(
+      (await req("profile", { avatar: badAvatar }, aCookie)).status,
+      400,
+    );
+    const pngBytes = Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+      "base64",
+    );
+    const goodAvatar = await upload("me.png", "image/png", pngBytes, aCookie);
+    assert.equal(
+      (await req("profile", { avatar: goodAvatar }, bCookie)).status,
+      400,
+    );
+    const updated = await (
+      await req(
+        "profile",
+        { displayName: "Ali Host", bio: "SFU streamer", avatar: goodAvatar },
+        aCookie,
+      )
+    ).json();
+    assert.equal(updated.displayName, "Ali Host");
+    assert.equal(updated.bio, "SFU streamer");
+    assert.equal(updated.avatar, goodAvatar);
+    assert.equal((await req("file/" + goodAvatar, undefined, bCookie)).status, 200);
+    assert.equal(
+      (await req("profile", { displayName: "x".repeat(41) }, aCookie)).status,
+      400,
+    );
+    assert.equal(
+      (await req("profile", { bio: "x".repeat(241) }, aCookie)).status,
+      400,
+    );
+    // Private DM must not appear in public profile stats
+    await req("items/chat", { peer: 2, body: "private hello" }, aCookie);
+    await req("items/posts", { body: "public post" }, aCookie);
+    const profileA = await (await req("profile/1", undefined, bCookie)).json();
+    assert.equal(profileA.displayName, "Ali Host");
+    assert.equal(profileA.stats.posts, 1);
+    assert.equal(profileA.stats.videos, 0);
+    assert.equal(profileA.stats.files, 0);
+
+    // Tab-session avatarMedia ticket works for /api/file/:id
+    const tabLogin = await req(
+      "login",
+      { name: "sara", password: "secure-password-2" },
+      "",
+      { "X-Hall-Confirm": "1" },
+    );
+    const ticket = (await tabLogin.json()).confirmation;
+    const { tab } = await (await req("confirm", { ticket })).json();
+    const tabProf = await (
+      await req("profile/1", undefined, "", { "X-Hall-Session": tab })
+    ).json();
+    assert.ok(tabProf.avatarMedia);
+    assert.equal(
+      (await req("file/" + goodAvatar + "?media=" + tabProf.avatarMedia)).status,
+      200,
+    );
+
+    // Removing avatar clears reference and makes file inaccessible
+    const cleared = await (
+      await req("profile", { avatar: null }, aCookie)
+    ).json();
+    assert.equal(cleared.avatar, null);
+    assert.equal((await req("file/" + goodAvatar, undefined, bCookie)).status, 404);
+
+    // 2. LiveKit SFU multi-room isolation & grants
+    assert.deepEqual(
+      await (await req("rtc/status", undefined, aCookie)).json(),
+      { configured: true },
+    );
+    await req("voice-rooms", { name: "Room Two" }, aCookie);
+    await req("voice-rooms", { name: "Room Three" }, bCookie);
+    const verify = new TokenVerifier(
+      env.LIVEKIT_API_KEY,
+      env.LIVEKIT_API_SECRET,
+    );
+    for (const ch of [1, 2, 3]) {
+      const tok = await (
+        await req("rtc", { mode: "voice", channel: ch }, aCookie)
+      ).json();
+      assert.equal(tok.room, "mamadtube-voice-" + ch);
+      const claims = await verify.verify(tok.jwt);
+      assert.equal(claims.video.room, "mamadtube-voice-" + ch);
+      assert.equal(claims.sub, "u1");
+      assert.equal(claims.name, "Ali Host");
+      assert.deepEqual(claims.video.canPublishSources, ["microphone"]);
+      assert.equal(claims.video.canPublishData, false);
+    }
+    const bcast1 = await verify.verify(
+      (await (await req("rtc", { mode: "broadcast" }, aCookie)).json()).jwt,
+    );
+    const bcast2 = await verify.verify(
+      (await (await req("rtc", { mode: "broadcast" }, bCookie)).json()).jwt,
+    );
+    assert.equal(bcast1.video.room, "mamadtube-live-1");
+    assert.equal(bcast2.video.room, "mamadtube-live-2");
+    assert.equal(bcast1.sub, "u1");
+    assert.equal(bcast2.sub, "u2");
+    assert.deepEqual(
+      [...bcast1.video.canPublishSources].sort(),
+      ["camera", "microphone", "screen_share", "screen_share_audio"],
+    );
+    // Same viewer opening two tabs gets unique identities so tabs don't kick each other
+    const w1 = await verify.verify(
+      (await (await req("rtc", { mode: "watch", host: 1 }, cCookie)).json()).jwt,
+    );
+    const w2 = await verify.verify(
+      (await (await req("rtc", { mode: "watch", host: 1 }, cCookie)).json()).jwt,
+    );
+    const wOther = await verify.verify(
+      (await (await req("rtc", { mode: "watch", host: 2 }, cCookie)).json()).jwt,
+    );
+    assert.equal(w1.video.room, "mamadtube-live-1");
+    assert.equal(wOther.video.room, "mamadtube-live-2");
+    assert.notEqual(w1.sub, w2.sub);
+    assert.equal(w1.video.canPublish, false);
+    assert.equal(w1.video.canSubscribe, true);
+    assert.equal(w1.video.canPublishData, true);
+    assert.equal(
+      (await req("rtc", { mode: "watch", host: 1 }, aCookie)).status,
+      400,
+    );
+    assert.equal(
+      (await req("rtc", { mode: "voice", channel: 999 }, aCookie)).status,
+      400,
+    );
+    // Discovery endpoint handles unreachable SFU cleanly with 503 instead of 500
+    const streamsRes = await req("streams", undefined, aCookie);
+    assert.equal(streamsRes.status, 503);
+
+    // 3. Upload extension MIME fallback
+    const vidNoMime = await upload("demo.mp4", "", Buffer.from("0123456789"), aCookie);
+    assert.equal(
+      (await req("items/videos", { file: vidNoMime }, aCookie)).status,
+      200,
+    );
+
+    // 4. Like response, edit, delete (clearing reply link), scoped search, leave group
+    const m1 = await (
+      await req("items/chat", { body: "unique-needle message" }, aCookie)
+    ).json();
+    const m2 = await (
+      await req("items/chat", { body: "replying", reply: m1.id }, bCookie)
+    ).json();
+    const likeRes = await (await req("like/" + m1.id, {}, bCookie)).json();
+    assert.deepEqual(likeRes, { likes: 1, liked: 1 });
+    assert.equal(
+      (await req("items/" + m1.id + "/edit", { body: "hacked" }, bCookie)).status,
+      404,
+    );
+    const edited = await (
+      await req("items/" + m1.id + "/edit", { body: "unique-needle edited" }, aCookie)
+    ).json();
+    assert.equal(edited.body, "unique-needle edited");
+    assert.ok(edited.edited);
+    const found = await (
+      await req("items/chat?q=unique-needle", undefined, bCookie)
+    ).json();
+    assert.equal(found.length, 1);
+    assert.equal(found[0].id, m1.id);
+    // Search must not leak private DMs to outsider
+    assert.deepEqual(
+      await (await req("items/chat?q=private%20hello", undefined, cCookie)).json(),
+      [],
+    );
+    assert.equal(
+      (await req("items/" + m1.id + "/delete", {}, bCookie)).status,
+      404,
+    );
+    assert.equal(
+      (await req("items/" + m1.id + "/delete", {}, aCookie)).status,
+      200,
+    );
+    const afterDel = await (await req("items/chat", undefined, bCookie)).json();
+    const keptReply = afterDel.find((x) => x.id === m2.id);
+    assert.ok(keptReply);
+    assert.equal(keptReply.reply, null);
+
+    // Leave group: member can leave, owner cannot
+    const grp = await (
+      await req("groups", { name: "Circle", ids: [2] }, aCookie)
+    ).json();
+    assert.equal(
+      (await req("groups/" + grp.id + "/leave", {}, aCookie)).status,
+      400,
+    );
+    assert.equal(
+      (await req("groups/" + grp.id + "/leave", {}, bCookie)).status,
+      200,
+    );
+    assert.equal(
+      (await req("items/chat?group=" + grp.id, undefined, bCookie)).status,
+      404,
+    );
+  },
+);

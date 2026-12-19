@@ -6,7 +6,7 @@ export PATH="$PWD/.runtime/bin:$PATH"
 domain=$(node --input-type=module - "$1" <<'JS'
 import {domainToASCII} from "node:url";
 import {isIP} from "node:net";
-const raw=process.argv[2].trim().toLowerCase().replace(/^https?:\/\//,"").replace(/\/$/,"");
+const raw=process.argv[2].trim().toLowerCase().replace(/^https?:\/\//,"").replace(/\/$/,"").replace(process.env.MAIN_DOMAIN==="1"?/^www\./:/^$/,"");
 const host=/^[\p{L}\p{M}\p{N}.-]+$/u.test(raw)?domainToASCII(raw):"";
 if(!host.includes(".")||host.length>253||isIP(host)||!host.split(".").every(x=>/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(x))||!/[a-z]/.test(host.split(".").at(-1))){
  console.error("دامنه معتبر نیست. نمونه: tube.example.com");process.exit(1)
@@ -84,6 +84,22 @@ if [[ -f .runtime/self ]];then
  rtc="reverse_proxy /rtc* 127.0.0.1:$http"
  echo "LiveKit media: TCP $tcp / UDP $udp — این پورت‌ها رو در فایروال سرور و پنل سرویس‌دهنده بررسی کن."
 fi
+alias_block=""
+if [[ "${2:-}" != --check && "${SUBDOMAIN_ONLY:-0}" != 1 ]]; then
+ if [[ "$domain" == www.* ]]; then
+  candidate="${domain#www.}"
+ else
+  candidate="www.$domain"
+ fi
+ if [[ "$candidate" == *.* ]] && getent ahosts "$candidate" >/dev/null 2>&1; then
+  alias_block="$candidate {
+  redir https://$domain{uri} permanent
+}"
+  echo "Redirect enabled: https://$candidate → https://$domain"
+ elif [[ "$domain" != www.* ]]; then
+  echo "نکته: رکورد DNS برای $candidate پیدا نشد. بعد از افزودن رکورد www در کلادفلر، دوباره bash domain.sh $domain را اجرا کن."
+ fi
+fi
 cat > "$runtime/Caddyfile.new" <<CONF
 {
   admin off
@@ -92,6 +108,7 @@ $domain {
   $rtc
   reverse_proxy 127.0.0.1:$port
 }
+$alias_block
 CONF
 "$runtime/caddy" validate --adapter caddyfile --config "$runtime/Caddyfile.new"
 mv "$runtime/Caddyfile.new" "$runtime/Caddyfile"

@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { t, isEnglish } from "./i18n";
 import { api } from "./api";
+import { Avatar, displayLabel } from "./Avatar";
 import "./dashboard.css";
 
 const areaLabels = {
@@ -60,29 +61,40 @@ function relativeTime(timestamp, now, locale) {
   return format.format(-Math.floor(minutes / 1440), "day");
 }
 
-export function Member({ person, user, choose }) {
+export function Member({ person, user, choose, viewProfile }) {
   const current = person.id === user.id;
-  const Row = current ? "div" : "button";
   return (
-    <Row
-      className="member"
-      onClick={current ? undefined : () => choose(person)}
-    >
-      <span
-        className="avatar"
-        style={current ? {} : { "--hue": (person.id * 97) % 360 }}
+    <div className="member-row">
+      <button
+        type="button"
+        className="member"
+        onClick={() => (viewProfile ? viewProfile(person.id) : !current && choose(person))}
       >
-        {person.name[0]}
-        <i className="connected" />
-      </span>
-      <div>
-        <strong>
-          <bdi>{person.name}</bdi>
-          {current && <small> {t("(تو)")}</small>}
-        </strong>
-        <span>{t(areaLabels[person.area] ?? "آنلاین")}</span>
-      </div>
-    </Row>
+        <Avatar
+          person={person}
+          style={current || person.avatar ? undefined : { "--hue": (person.id * 97) % 360 }}
+        >
+          <i className="connected" />
+        </Avatar>
+        <div>
+          <strong>
+            <bdi>{displayLabel(person)}</bdi>
+            {current && <small> {t("(تو)")}</small>}
+          </strong>
+          <span>{t(areaLabels[person.area] ?? "آنلاین")}</span>
+        </div>
+      </button>
+      {!current && (
+        <button
+          type="button"
+          className="icon dm-btn"
+          aria-label={t("پیام خصوصی به") + " " + displayLabel(person)}
+          onClick={() => choose(person)}
+        >
+          <MessageCircleMore />
+        </button>
+      )}
+    </div>
   );
 }
 function Recent({ revision, locale, now, go }) {
@@ -132,7 +144,9 @@ function Recent({ revision, locale, now, go }) {
         </button>
       ) : (
         items.map(({ id, kind, name, created }) => {
-          const [Icon, label] = actions[kind];
+          const info = actions[kind];
+          if (!info) return null;
+          const [Icon, label] = info;
           return (
             <button
               key={id}
@@ -158,7 +172,7 @@ function Recent({ revision, locale, now, go }) {
     </section>
   );
 }
-export function Dashboard({ choose, user, online, open, go, revision }) {
+export function Dashboard({ choose, viewProfile, user, online, open, go, revision }) {
   const now = useClock();
   const locale = isEnglish() ? "en-US" : "fa-IR";
   const time = now.toLocaleTimeString(locale, {
@@ -175,7 +189,7 @@ export function Dashboard({ choose, user, online, open, go, revision }) {
     <section className="overview">
       <header className="salute">
         <h1>
-          {t("سلام،")} <bdi>{user.name}</bdi>
+          <bdi>{t("سلام،")}</bdi> <bdi>{displayLabel(user)}</bdi>
         </h1>
       </header>
       <div className="panorama">
@@ -216,6 +230,7 @@ export function Dashboard({ choose, user, online, open, go, revision }) {
               .map((person) => (
                 <Member
                   choose={choose}
+                  viewProfile={viewProfile}
                   key={person.id}
                   person={person}
                   user={user}

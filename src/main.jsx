@@ -150,8 +150,8 @@ function applyPrefs(lang, theme) {
   root.dir = lang === "en" ? "ltr" : "rtl";
   root.dataset.theme = theme;
   document.title = lang === "en" ? "MamadTube" : "ممدتیوب | MamadTube";
-  document.querySelector("meta[name=theme-color]").content =
-    theme === "dark" ? "#0c0b10" : "#fafafa";
+  const themeMeta = document.querySelector("meta[name=theme-color]");
+  if (themeMeta) themeMeta.content = theme === "dark" ? "#0c0b10" : "#fafafa";
 }
 const initialLang = storage.getItem("mt-lang") === "en" ? "en" : "fa";
 const initialTheme = storage.getItem("mt-theme") === "light" ? "light" : "dark";
@@ -233,7 +233,12 @@ function App() {
   if (!user) return <Login controls={controls} onLogin={setUser} />;
   return (
     <Suspense fallback={<div className="waiting">{t("در حال ورود…")}</div>}>
-      <Hall controls={controls} user={user} onLogout={() => setUser(null)} />
+      <Hall
+        controls={controls}
+        user={user}
+        onUser={setUser}
+        onLogout={() => setUser(null)}
+      />
     </Suspense>
   );
 }

@@ -88,6 +88,7 @@ export async function publishVideo(
       video.addEventListener(
         "ended",
         () => {
+          me.unpublishTrack(video).catch(() => {});
           me.unpublishTrack(game).catch(() => {});
           sound.stop();
         },

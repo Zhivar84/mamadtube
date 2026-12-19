@@ -23,21 +23,24 @@ function Chat({ room, open }) {
     [draft, write] = useState(""),
     [error, warn] = useState("");
   const list = useRef();
+  const nextId = useRef(1);
   function append(name, text, image) {
-    set((old) => [...old.slice(-79), { name, text, image }]);
+    const id = nextId.current++;
+    set((old) => [...old.slice(-79), { id, name, text, image }]);
   }
   useEffect(() => {
     const receive = async (bytes, who, kind, channel) => {
       if (channel !== topic || bytes.length > 4096) return;
       try {
         const { text, art } = JSON.parse(new TextDecoder().decode(bytes));
-        if (typeof text !== "string" || text.length > 500) return;
+        const safeText = typeof text === "string" ? text : "";
+        if (safeText.length > 500) return;
         const image =
           typeof art === "string" && /^[\w-]{1,128}$/.test(art)
             ? fileUrl(await api("live-art/" + art))
             : null;
-        if (text || image)
-          append(who?.name || label("بیننده", "Viewer"), text, image);
+        if (safeText || image)
+          append(who?.name || label("بیننده", "Viewer"), safeText, image);
       } catch {}
     };
     room.on(RoomEvent.DataReceived, receive);
@@ -46,7 +49,7 @@ function Chat({ room, open }) {
     };
   }, [room]);
   useEffect(() => {
-    if (open) list.current.scrollTop = list.current.scrollHeight;
+    if (open && list.current) list.current.scrollTop = list.current.scrollHeight;
   }, [messages, open]);
   async function send(item) {
     const text = draft.trim();
@@ -68,8 +71,8 @@ function Chat({ room, open }) {
     <aside className="livechat" hidden={!open}>
       <strong>{label("چت زنده", "Live chat")}</strong>
       <div ref={list} role="log">
-        {messages.map(({ name, text, image }, i) => (
-          <div key={i}>
+        {messages.map(({ id, name, text, image }) => (
+          <div key={id}>
             <bdi>{name}</bdi> <span dir="auto">{text}</span>
             {image && <img src={image} alt="GIF" />}
           </div>
@@ -108,9 +111,9 @@ function Replay({ track, audio }) {
   const buffer = useRef(null),
     latest = useRef([]);
   useEffect(() => {
-    latest.current = audio.map((t) => t.mediaStreamTrack);
+    latest.current = audio.map((t) => t.mediaStreamTrack).filter(Boolean);
     buffer.current?.setAudio(latest.current);
-  }, [audio.map((t) => t.mediaStreamTrack.id).join()]);
+  }, [audio.map((t) => t?.mediaStreamTrack?.id || "").join()]);
   useEffect(() => {
     if (!enabled) return;
     let disposed = false,
@@ -251,12 +254,13 @@ function Player({ pub, local, audio, quality }) {
       pub.setVideoQuality(VideoQuality[level]);
       return;
     }
-    const observer = new ResizeObserver(() =>
-      pub.setVideoDimensions({
-        width: Math.max(1, Math.round(el.clientWidth * devicePixelRatio)),
-        height: Math.max(1, Math.round(el.clientHeight * devicePixelRatio)),
-      }),
-    );
+    const observer = new ResizeObserver(() => {
+      if (el.clientWidth > 0 && el.clientHeight > 0)
+        pub.setVideoDimensions({
+          width: Math.max(1, Math.round(el.clientWidth * devicePixelRatio)),
+          height: Math.max(1, Math.round(el.clientHeight * devicePixelRatio)),
+        });
+    });
     observer.observe(el);
     return () => observer.disconnect();
   }, [pub, level, track]);
@@ -345,7 +349,14 @@ export function Studio({ room, local = false, pubs, audible, children }) {
     [count, update] = useState(0);
   const audio = pubs.filter((p) => p.kind === "audio").map((p) => p.track);
   useEffect(() => {
-    const sync = () => update(room.remoteParticipants.size);
+    const sync = () => {
+      const unique = new Set(
+        [...room.remoteParticipants.values()].map(
+          (p) => p.identity.split("-")[0],
+        ),
+      );
+      update(unique.size);
+    };
     sync();
     room
       .on(RoomEvent.ParticipantConnected, sync)

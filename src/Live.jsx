@@ -11,9 +11,11 @@ import {
   PhoneOff,
   Volume2,
   VolumeX,
+  Users,
 } from "lucide-react";
 import { api } from "./api";
 import { Studio } from "./Studio";
+import { Avatar, displayLabel } from "./Avatar";
 import { profiles, captureVideo, publishVideo, stopVideo } from "./quality";
 import { SectionArt } from "./SectionArt";
 
@@ -39,14 +41,14 @@ function Participant({ person }) {
   return (
     <section className={"person" + (person.isSpeaking ? " speaking" : "")}>
       {!tracks.some((p) => p.kind === "video") && (
-        <span className="avatar">{person.name?.slice(0, 1)}</span>
+        <span className="avatar">{Array.from(person.name || "?")[0]}</span>
       )}
       {tracks.map((p) => (
         <Media key={p.trackSid} track={p.track} local={person.isLocal} />
       ))}
       <p>
         {person.isMicrophoneEnabled ? <Mic /> : <MicOff />}
-        {person.name} {person.isLocal ? t("(تو)") : ""}
+        <bdi>{person.name}</bdi> {person.isLocal ? t("(تو)") : ""}
       </p>
     </section>
   );
@@ -56,12 +58,18 @@ function Watch({ host, audible, listen }) {
   const [muted, setMuted] = useState({});
   const [tracks, setTracks] = useState([]),
     [error, setError] = useState(""),
+    [audioError, setAudioError] = useState(""),
+    [reconnecting, setReconnecting] = useState(false),
     [attempt, retry] = useState(0);
+  const [roomObj, setRoomObj] = useState(null);
   const current = useRef(null);
   useEffect(() => {
     let active = true;
     const r = new Room({ adaptiveStream: false });
     current.current = r;
+    setRoomObj(r);
+    setReconnecting(false);
+    setAudioError("");
     const update = () => {
       if (!active) return;
       const person = r.remoteParticipants.get("u" + host.id);
@@ -74,7 +82,6 @@ function Watch({ host, audible, listen }) {
       );
     };
     for (const event of [
-      RoomEvent.Reconnected,
       RoomEvent.TrackSubscribed,
       RoomEvent.TrackUnsubscribed,
       RoomEvent.TrackMuted,
@@ -82,8 +89,18 @@ function Watch({ host, audible, listen }) {
       RoomEvent.ParticipantDisconnected,
     ])
       r.on(event, update);
+    r.on(RoomEvent.Reconnecting, () => {
+      if (active) setReconnecting(true);
+    });
+    r.on(RoomEvent.Reconnected, () => {
+      if (active) {
+        setReconnecting(false);
+        update();
+      }
+    });
     r.on(RoomEvent.Disconnected, () => {
       if (active) {
+        setReconnecting(false);
         setTracks([]);
         setError(t("ارتباط قطع شد."));
       }
@@ -102,6 +119,7 @@ function Watch({ host, audible, listen }) {
     return () => {
       active = false;
       current.current = null;
+      setRoomObj(null);
       r.disconnect();
     };
   }, [host.id, attempt]);
@@ -109,13 +127,25 @@ function Watch({ host, audible, listen }) {
   return (
     <section className="viewer">
       <div className="controls">
-        <bdi>{host.name}</bdi>
+        <Avatar person={host} />
+        <bdi>{displayLabel(host)}</bdi>
+        {typeof host.viewerCount === "number" && (
+          <span className="viewer-count" title={t("بیننده")}>
+            <Users />
+            {host.viewerCount}
+          </span>
+        )}
         <button
           className="soft"
           aria-pressed={audible}
           onClick={() => {
+            setAudioError("");
             if (!audible)
-              current.current?.startAudio().catch((e) => setError(e.message));
+              current.current
+                ?.startAudio()
+                .catch(() =>
+                  setAudioError(t("برای پخش صدا دوباره روی دکمه صدا بزن.")),
+                );
             listen(audible ? null : host.id);
           }}
         >
@@ -148,11 +178,22 @@ function Watch({ host, audible, listen }) {
           },
         )}
       </div>
+      {reconnecting && (
+        <p className="reconnecting-badge" role="status">
+          {t("در حال اتصال مجدد…")}
+        </p>
+      )}
+      {audioError && (
+        <p className="audio-warn" role="alert">
+          {audioError}
+        </p>
+      )}
       {error ? (
         <button
           className="soft"
           onClick={() => {
             setError("");
+            setAudioError("");
             setTracks([]);
             retry((v) => v + 1);
           }}
@@ -164,8 +205,8 @@ function Watch({ host, audible, listen }) {
           {!tracks.some((track) => track.kind === Track.Kind.Video) && (
             <p>{t("هنوز تصویری پخش نمی‌شود.")}</p>
           )}
-          {current.current && (
-            <Studio room={current.current} pubs={selected} audible={audible}>
+          {roomObj && (
+            <Studio room={roomObj} pubs={selected} audible={audible}>
               {audible &&
                 selected
                   .filter((p) => p.kind === "audio")
@@ -180,7 +221,7 @@ function Watch({ host, audible, listen }) {
   );
 }
 
-function Lobby({ voice, user, revision, join, busy }) {
+function Lobby({ voice, user, revision, join, busy, configured }) {
   const [list, setList] = useState(null),
     [audio, listen] = useState(null),
     [error, setError] = useState(""),
@@ -200,7 +241,7 @@ function Lobby({ voice, user, revision, join, busy }) {
       } catch (e) {
         if (active) setError(e.message);
       }
-      if (active && !voice) timer = setTimeout(refresh, 5000);
+      if (active) timer = setTimeout(refresh, 5000);
     };
     refresh();
     return () => {
@@ -211,6 +252,16 @@ function Lobby({ voice, user, revision, join, busy }) {
   return (
     <>
       <h2>{t(voice ? "اتاق صدا" : "پخش زنده")}</h2>
+      {configured === false && (
+        <div className="rtc-missing" role="status">
+          <strong>{t("سرور صدای زنده و استریم هنوز به این نسخه وصل نشده.")}</strong>
+          <p>
+            {t(
+              "برای استفاده از ویس و استریم، تنظیمات LiveKit SFU را در فایل .env وارد کن.",
+            )}
+          </p>
+        </div>
+      )}
       {voice ? (
         <form
           className="controls"
@@ -238,7 +289,7 @@ function Lobby({ voice, user, revision, join, busy }) {
         <div className="controls">
           <button
             className="primary"
-            disabled={busy}
+            disabled={busy || configured === false}
             onClick={() => join("broadcast")}
           >
             {t(busy ? "در حال اتصال…" : "شروع استریم")}
@@ -258,10 +309,38 @@ function Lobby({ voice, user, revision, join, busy }) {
           voice ? (
             <button
               key={item.id}
-              disabled={busy}
+              className="room-card"
+              disabled={busy || configured === false}
               onClick={() => join("voice", item)}
             >
-              <Mic /> <bdi>{item.name}</bdi> · {t("ورود به اتاق")}
+              <div className="room-card-head">
+                <Mic />
+                <bdi>{item.name}</bdi>
+                <span
+                  className={
+                    "room-count" + (item.count > 0 ? " active" : "")
+                  }
+                >
+                  <Users />
+                  {item.count > 0 ? item.count : t("خالی")}
+                </span>
+              </div>
+              {item.participants?.length > 0 && (
+                <div className="room-people">
+                  {item.participants.slice(0, 6).map((p) => (
+                    <Avatar
+                      key={p.id}
+                      person={p}
+                      style={
+                        p.avatar
+                          ? undefined
+                          : { "--hue": (p.id * 97) % 360 }
+                      }
+                    />
+                  ))}
+                </div>
+              )}
+              <span className="room-card-join">{t("ورود به اتاق")}</span>
             </button>
           ) : (
             <Watch
@@ -279,6 +358,8 @@ function Lobby({ voice, user, revision, join, busy }) {
 export default function Live({ kind, onMode, mode, user, revision }) {
   const [quality, setQuality] = useState("Auto");
   const [channel, setChannel] = useState(null);
+  const [configured, setConfigured] = useState(null);
+  const [reconnecting, setReconnecting] = useState(false);
   const mounted = useRef(true);
   const voice = kind === "voice";
   const [room, setRoom] = useState(null);
@@ -287,6 +368,19 @@ export default function Live({ kind, onMode, mode, user, revision }) {
   const [busy, setBusy] = useState(false);
   const [blocked, setBlocked] = useState(false);
   const current = useRef(null);
+  useEffect(() => {
+    let active = true;
+    api("rtc/status")
+      .then((res) => {
+        if (active) setConfigured(Boolean(res.configured));
+      })
+      .catch(() => {
+        if (active) setConfigured(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
   useEffect(
     () => () => {
       mounted.current = false;
@@ -318,11 +412,12 @@ export default function Live({ kind, onMode, mode, user, revision }) {
   async function join(choice, item) {
     const { url, jwt } = await api("rtc", { mode: choice, channel: item?.id });
     if (!mounted.current) return;
-    setChannel(item);
+    setChannel(item || null);
+    setGameMuted(false);
+    setReconnecting(false);
     const r = new Room({
       adaptiveStream: true,
       dynacast: false,
-
       audioCaptureDefaults: { echoCancellation: true, noiseSuppression: true },
       publishDefaults: {
         audioPreset: AudioPresets.speech,
@@ -347,15 +442,25 @@ export default function Live({ kind, onMode, mode, user, revision }) {
       "TrackUnmuted",
       "ActiveSpeakersChanged",
       "AudioPlaybackStatusChanged",
-      "Reconnected",
     ]) {
       r.on(RoomEvent[event], refresh);
     }
+    r.on(RoomEvent.Reconnecting, () => {
+      if (current.current === r) setReconnecting(true);
+    });
+    r.on(RoomEvent.Reconnected, () => {
+      if (current.current === r) {
+        setReconnecting(false);
+        refresh();
+      }
+    });
     r.on(RoomEvent.Disconnected, () => {
       if (current.current === r) {
         current.current = null;
         setRoom(null);
         setBlocked(false);
+        setReconnecting(false);
+        setGameMuted(false);
         setPeople([]);
         onMode(null);
       }
@@ -369,10 +474,17 @@ export default function Live({ kind, onMode, mode, user, revision }) {
       setRoom(r);
       onMode(choice);
       refresh();
-      if (choice === "voice")
-        await r.localParticipant.setMicrophoneEnabled(true);
+      if (choice === "voice") {
+        try {
+          await r.localParticipant.setMicrophoneEnabled(true);
+        } catch {
+          if (current.current === r)
+            setError(t("میکروفون روشن نشد. فعلاً می‌توانی بشنوی."));
+        }
+      }
     } catch (e) {
-      await r.disconnect();
+      if (current.current === r) current.current = null;
+      await r.disconnect().catch(() => {});
       throw e;
     }
   }
@@ -430,7 +542,7 @@ export default function Live({ kind, onMode, mode, user, revision }) {
     <div className="live">
       {!room ? (
         <Lobby
-          {...{ voice, user, revision, busy }}
+          {...{ voice, user, revision, busy, configured }}
           join={(choice, item) => act(() => join(choice, item))}
         />
       ) : (
@@ -439,6 +551,11 @@ export default function Live({ kind, onMode, mode, user, revision }) {
             <h2>
               <bdi>{channel?.name}</bdi>
             </h2>
+          )}
+          {reconnecting && (
+            <p className="reconnecting-badge" role="status">
+              {t("در حال اتصال مجدد…")}
+            </p>
           )}
           <div className="controls">
             {!voice && (

@@ -31,13 +31,19 @@ function signature(key, file, until) {
     .update("file/" + file + "/" + until)
     .digest("hex");
 }
+export function signFileTicket(session, sessionRow, file) {
+  const until = (Math.floor(Date.now() / 3600000) + 6) * 3600000;
+  return sessionRow + "." + until + "." + signature(session, file, until);
+}
 export function withMedia(req, item) {
   const file = item.file || item.art;
-  if (file && req.tab) {
-    const until = (Math.floor(Date.now() / 3600000) + 6) * 3600000;
-    item.media =
-      req.sessionRow + "." + until + "." + signature(req.session, file, until);
-  }
+  if (file && req.tab)
+    item.media = signFileTicket(req.session, req.sessionRow, file);
+  return withAvatar(req, item);
+}
+export function withAvatar(req, item) {
+  if (item?.avatar && req.tab)
+    item.avatarMedia = signFileTicket(req.session, req.sessionRow, item.avatar);
   return item;
 }
 function mediaSession(req) {
@@ -74,12 +80,13 @@ export function authenticate(req) {
   if (!req.session) return;
   const row = db
     .prepare(
-      "SELECT sessions.rowid AS sid,users.id,name,users.id=1 AS isAdmin FROM sessions JOIN users ON uid=users.id WHERE token=? AND expires>?",
+      "SELECT sessions.rowid AS sid,users.id,name,display_name AS displayName,bio,avatar,users.id=1 AS isAdmin FROM sessions JOIN users ON uid=users.id WHERE token=? AND expires>?",
     )
     .get(req.session, Date.now());
   if (row) {
     const { sid, ...user } = row;
     req.user = user;
     req.sessionRow = sid;
+    withAvatar(req, req.user);
   }
 }

@@ -80,6 +80,7 @@ if grep -qx 'LIVEKIT_URL=' .env;then
         if(!/^[a-zA-Z0-9_+.=:/-]+$/.test(value))throw Error("Invalid LiveKit field");
         env=env.replace(new RegExp("^"+field+"=.*$","m"),()=>field+"="+value);
       }
+      env=env.replace(/^LIVEKIT_INTERNAL_URL=.*\r?\n?/m,"");
       fs.writeFileSync(".env",env,{mode:0o600});'
     unset lkkey lksecret
     if ! node --env-file=.env --input-type=module -e '
@@ -91,18 +92,38 @@ if grep -qx 'LIVEKIT_URL=' .env;then
 
   fi
 fi
+ask_domain() {
+  echo "نوع دامنه رو انتخاب کن:"
+  echo "  1) دامنه اصلی (مثلاً mamad-tube.ir — خودش و www هر دو باز می‌شن)"
+  echo "  2) ساب‌دامین (مثلاً tube.example.com)"
+  local choice="" domain=""
+  while true; do
+    IFS= read -r -p "انتخاب [1/2]: " choice </dev/tty
+    case "$choice" in
+      1|۱)
+        IFS= read -r -p "دامنه اصلی رو وارد کن (مثلاً mamad-tube.ir): " domain </dev/tty
+        exec env MAIN_DOMAIN=1 bash domain.sh "$domain"
+        ;;
+      2|۲)
+        IFS= read -r -p "ساب‌دامین رو وارد کن (مثلاً tube.example.com): " domain </dev/tty
+        exec env SUBDOMAIN_ONLY=1 bash domain.sh "$domain"
+        ;;
+      *)
+        echo "لطفاً 1 یا 2 رو وارد کن."
+        ;;
+    esac
+  done
+}
 if [[ -s .runtime/domain ]];then
   exec bash domain.sh "$(cat .runtime/domain)"
 fi
 if [[ -f .runtime/self ]];then
-  IFS= read -r -p "دامنه سایت برای نصب LiveKit (tube.example.com): " domain </dev/tty
-  exec bash domain.sh "$domain"
+  ask_domain
 fi
 IFS= read -r -p "دامنه و HTTPS خودکار روی سرور لینوکس می‌خوای؟ [y/N] " answer </dev/tty
 case "$answer" in
   y|Y|yes|YES|بله|آره)
-   IFS= read -r -p "دامنه رو وارد کن (مثلاً tube.example.com): " domain </dev/tty
-   exec bash domain.sh "$domain"
+   ask_domain
    ;;
 esac
 node --env-file=.env -e 'console.log("MamadTube  http://localhost:"+(process.env.PORT||3000))'

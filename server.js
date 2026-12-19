@@ -137,7 +137,13 @@ app.post(["/api/join", "/api/login"], async (req, res) => {
         .get(previous.id, salt)
     )
       return bad(res, "نام کاربری یا رمز اشتباه است.", 401);
-    user = { name: previous.name, id: previous.id };
+    user = {
+      name: previous.name,
+      id: previous.id,
+      displayName: previous.display_name ?? null,
+      bio: previous.bio ?? null,
+      avatar: previous.avatar ?? null,
+    };
   }
   const session = token(),
     maxAge = 7 * 86400000;
