@@ -28,6 +28,7 @@ import {
 } from "lucide-react";
 import { api, listen, fileUrl, storage } from "./api";
 import "./inside.css";
+import Landscape from "./Landscape";
 import { ChatChoice, Contacts, Picker, useContacts } from "./ChatTools";
 import { Dashboard, Member } from "./Dashboard";
 import { SectionArt } from "./SectionArt";
@@ -362,8 +363,9 @@ function Timeline({ kind, user, revision, peer, choose }) {
   const chat = kind === "chat";
   const follow = useRef(true);
   const latest = useRef(0);
+  const loadedOlder = useRef(false);
   async function load(before) {
-    const requestId = ++latest.current;
+    const requestId = before ? null : ++latest.current;
     try {
       const query = new URLSearchParams();
       if (peer) query.set("peer", peer.id);
@@ -376,7 +378,8 @@ function Timeline({ kind, user, revision, peer, choose }) {
         for (const row of data) unique.set(row.id, row);
         return [...unique.values()].sort((a, b) => b.id - a.id);
       });
-      setMore(data.length === 50);
+      if (before) loadedOlder.current = true;
+      if (before || !loadedOlder.current) setMore(data.length === 50);
       setError("");
     } catch (e) {
       setError(e.message);
@@ -385,10 +388,11 @@ function Timeline({ kind, user, revision, peer, choose }) {
   useEffect(() => {
     load();
   }, [revision]);
-  useEffect(() => {
-    if (chat && follow.current)
+  function followChat() {
+    if (chat && follow.current && list.current)
       list.current.scrollTop = list.current.scrollHeight;
-  }, [items]);
+  }
+  useEffect(followChat, [items]);
 
   const lastIncoming = peer && items?.find((i) => i.uid === peer.id)?.id;
   useEffect(() => {
@@ -425,6 +429,8 @@ function Timeline({ kind, user, revision, peer, choose }) {
       <div
         ref={list}
         className="thread"
+        onLoadCapture={followChat}
+        onLoadedMetadata={followChat}
         onScroll={(e) => {
           const el = e.currentTarget;
           follow.current =
@@ -721,6 +727,7 @@ export default function Hall({ user, onLogout, controls }) {
   }
   return (
     <div className={"home " + (home ? "scenic" : "interior")}>
+      {home && <Landscape />}
       <header className="mast" dir="ltr">
         <button
           className="brand"

@@ -16,6 +16,23 @@ html .entrance,
 html .home.scenic,
 html .home.interior {
   --dim: var(--soft-text);
+  background: var(--shade);
+  position: relative;
+  isolation: isolate;
+}
+.scenery {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: -1;
+  overflow: hidden;
+  container-type: size;
+  --focus: 78%;
+}
+.scenery::after {
+  content: "";
+  position: absolute;
+  inset: 0;
   background:
     linear-gradient(
       90deg,
@@ -28,9 +45,7 @@ html .home.interior {
       transparent 33%,
       transparent 62%,
       color-mix(in srgb, var(--shade) 45%, transparent)
-    ),
-    var(--landscape) 78% 50% / cover no-repeat,
-    var(--shade);
+    );
 }
 html .entrance {
   display: flex;
@@ -235,10 +250,7 @@ html .scenic .clock {
     justify-content: center;
     padding: clamp(92px, 17dvh, 200px) 18px 32px;
     align-items: end;
-    background-position:
-      0 0,
-      0 0,
-      68% 50%;
+    --login-focus: 68%;
   }
   .entrance .gate {
     padding: 23px;
@@ -291,11 +303,8 @@ html .scenic .clock {
     min-height: 43px;
     padding-block: 3px;
   }
-  html .home.scenic {
-    background-position:
-      0 0,
-      0 0,
-      66% 50%;
+  .scenic .scenery {
+    --focus: 66%;
   }
   .scenic .group-summary h2 {
     margin-bottom: 3px;
@@ -313,5 +322,160 @@ html .scenic .clock {
   }
   .scenic .invite-friend {
     margin-top: 6px;
+  }
+}
+
+.entrance .scenery {
+  --focus: var(--login-focus, 78%);
+}
+.sweep {
+  position: absolute;
+  inset: 0;
+}
+.terrain {
+  position: absolute;
+  width: max(100vw, 300vh);
+  width: max(100cqw, 300cqh);
+  aspect-ratio: 3;
+  top: 50%;
+  left: var(--focus);
+  translate: calc(-1 * var(--focus)) -50%;
+  background: var(--landscape) center/cover no-repeat;
+}
+.terrain i {
+  position: absolute;
+  height: clamp(1px, 0.19vh, 3px);
+  opacity: 0;
+  border-radius: 100%;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    #fffbc0 45%,
+    #fff7dd 60%,
+    transparent
+  );
+  box-shadow: 0 0 5px #ffae5d99;
+}
+.terrain::before,
+.terrain::after {
+  content: "";
+  position: absolute;
+  background: radial-gradient(closest-side, #ffbd6990, transparent);
+  opacity: 0;
+  left: 61%;
+  top: 24%;
+  width: 14%;
+  height: 44%;
+}
+.terrain::after {
+  left: 79.5%;
+  top: 48%;
+  width: 6.5%;
+  height: 21%;
+}
+[data-theme="light"] .terrain::after {
+  display: none;
+}
+@keyframes travel {
+  from {
+    transform: translate3d(-2.2%, -0.5%, 0) scale(1.055);
+  }
+  to {
+    transform: translate3d(2.2%, 0.7%, 0) scale(1.09);
+  }
+}
+@keyframes glint {
+  0%,
+  100% {
+    opacity: 0;
+    transform: translateX(-70%) scaleX(0.3);
+  }
+  42% {
+    opacity: 0.83;
+    transform: translateX(-23%) scaleX(1);
+  }
+  80% {
+    opacity: 0;
+    transform: translateX(10%) scaleX(0.6);
+  }
+}
+@keyframes glow {
+  from {
+    opacity: 0.08;
+  }
+  to {
+    opacity: 0.54;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sweep {
+    animation: travel 18s -5s ease-in-out infinite alternate;
+  }
+  .terrain i {
+    animation-name: glint;
+    animation-timing-function: ease-in-out;
+    animation-iteration-count: infinite;
+  }
+  .terrain::before {
+    animation: glow 8s ease-in-out infinite alternate;
+  }
+  .terrain::after {
+    animation: glow 3.6s ease-in-out infinite alternate;
+  }
+  html:not([data-motion="running"]) .scenery :is(.sweep, i),
+  html:not([data-motion="running"]) .terrain::before,
+  html:not([data-motion="running"]) .terrain::after {
+    animation-play-state: paused;
+  }
+}
+.prefs .motion {
+  width: 40px;
+  padding: 0;
+}
+.mast .prefs .motion {
+  width: 42px;
+}
+.interior .motion {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .prefs .motion {
+    display: none;
+  }
+}
+@media (max-width: 740px) {
+  .prefs .motion {
+    width: 36px;
+  }
+}
+@media (max-width: 650px) {
+  .mast .prefs .motion {
+    width: 37px;
+  }
+}
+@media (max-width: 435px) {
+  .mast .prefs .language span,
+  .entrance .language span {
+    display: none;
+  }
+  .mast .prefs .language svg {
+    display: block;
+  }
+  .mast .prefs .language,
+  .entrance .prefs .language {
+    width: 36px;
+    padding: 0;
+  }
+}
+@media (max-width: 350px) {
+  .home.scenic .mast {
+    gap: 5px;
+    width: calc(100% - 18px);
+  }
+  .scenic .mast .prefs {
+    gap: 4px;
+  }
+  .scenic .mast .brand {
+    font-size: 16px;
   }
 }

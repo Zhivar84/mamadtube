@@ -1,4 +1,6 @@
 const english = {
+  "توقف حرکت پس‌زمینه": "Pause background motion",
+  "ادامهٔ حرکت پس‌زمینه": "Resume background motion",
   پاسخ: "Reply",
   "لغو پاسخ": "Cancel reply",
   پیوست: "Attachment",

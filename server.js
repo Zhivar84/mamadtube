@@ -141,6 +141,7 @@ app.post(["/api/join", "/api/login"], async (req, res) => {
     user.id,
     Date.now() + maxAge,
   );
+  if (signup) memberJoined();
   const confirmation = requestConfirmation(req, session);
   res.cookie("hall", session, {
     httpOnly: true,
@@ -200,7 +201,7 @@ app.post("/api/logout", (req, res) => {
   if (!req.tab) res.clearCookie("hall");
   res.json({});
 });
-installHall(app, bad);
+const { memberJoined } = installHall(app, bad);
 app.use("/api", (req, res) => bad(res, "پیدا نشد.", 404));
 app.use(express.static("dist"));
 app.use((err, req, res, next) => {

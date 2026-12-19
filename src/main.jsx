@@ -4,6 +4,8 @@ import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import {
   Languages,
+  Play,
+  Pause,
   Moon,
   Sun,
   Eye,
@@ -15,6 +17,7 @@ import {
 } from "lucide-react";
 import "@fontsource-variable/vazirmatn";
 
+import Landscape from "./Landscape";
 import "./style.css";
 import "./landscape.css";
 import { api, storage } from "./api";
@@ -41,6 +44,7 @@ function Login({ onLogin, controls }) {
   }
   return (
     <main className="entrance">
+      <Landscape />
       <div className="brand" dir="ltr">
         <img src="/mark.svg" alt="" />
         <span>
@@ -158,6 +162,13 @@ function App() {
   const [lang, setLang] = useState(initialLang);
   const [theme, setTheme] = useState(initialTheme);
   const dark = theme === "dark";
+  const [paused, setPaused] = useState(
+    () => storage.getItem("mt-motion") === "paused",
+  );
+  useEffect(() => {
+    document.documentElement.dataset.motion = paused ? "paused" : "running";
+  }, [paused]);
+  const motionLabel = t(paused ? "ادامهٔ حرکت پس‌زمینه" : "توقف حرکت پس‌زمینه");
   function update(l, h) {
     function apply() {
       applyPrefs(l, h);
@@ -177,11 +188,24 @@ function App() {
     <div className="prefs" dir="ltr">
       <button
         className="language"
+        aria-label={lang === "en" ? "فارسی" : "English"}
         lang={lang === "fa" ? "en" : "fa"}
         onClick={() => update(lang === "en" ? "fa" : "en", theme)}
       >
         <Languages />
-        {lang === "en" ? "فارسی" : "English"}
+        <span>{lang === "en" ? "فارسی" : "English"}</span>
+      </button>
+      <button
+        type="button"
+        className="motion"
+        title={motionLabel}
+        aria-label={motionLabel}
+        onClick={() => {
+          storage.setItem("mt-motion", paused ? "running" : "paused");
+          setPaused(!paused);
+        }}
+      >
+        {paused ? <Play /> : <Pause />}
       </button>
       <button
         className="theme"

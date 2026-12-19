@@ -442,4 +442,5 @@ export function installHall(app, bad) {
       .then((jwt) => res.json({ url, jwt }))
       .catch(next);
   });
+  return { memberJoined: () => notify() };
 }

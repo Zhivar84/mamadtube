@@ -70,11 +70,23 @@ test(
         .status,
       400,
     );
+    const feed = await request("events?area=home", undefined, cookie);
+    const subscriber = feed.body.getReader();
+    t.after(() => subscriber.cancel());
     const second = await request("join", {
       ...credentials,
       name: "other",
       invite: code,
     });
+    // Already-open contact lists should refresh even if the new member
+    // hasn't opened their own presence stream yet.
+    let events = "";
+    while (!events.includes("data: changed\n\n")) {
+      const { value, done } = await subscriber.read();
+      assert.equal(done, false);
+      events += Buffer.from(value).toString();
+    }
+    await subscriber.cancel();
     const guest = second.headers.get("set-cookie").split(";")[0];
     assert.equal((await request("invite", {})).status, 401);
     assert.equal((await request("activity")).status, 401);
