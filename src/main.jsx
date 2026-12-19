@@ -20,7 +20,7 @@ import {
 import "@fontsource-variable/vazirmatn";
 
 import "./style.css";
-import { api } from "./api";
+import { api, storage } from "./api";
 
 const Hall = lazy(() => import("./Hall"));
 function Login({ onLogin, controls }) {
@@ -171,9 +171,8 @@ function applyPrefs(lang, theme) {
   document.querySelector("meta[name=theme-color]").content =
     theme === "dark" ? "#0c0b10" : "#fafafa";
 }
-const initialLang = localStorage.getItem("mt-lang") === "en" ? "en" : "fa";
-const initialTheme =
-  localStorage.getItem("mt-theme") === "light" ? "light" : "dark";
+const initialLang = storage.getItem("mt-lang") === "en" ? "en" : "fa";
+const initialTheme = storage.getItem("mt-theme") === "light" ? "light" : "dark";
 applyPrefs(initialLang, initialTheme);
 function App() {
   const [lang, setLang] = useState(initialLang);
@@ -184,8 +183,8 @@ function App() {
       applyPrefs(l, h);
       setLang(l);
       setTheme(h);
-      localStorage.setItem("mt-lang", l);
-      localStorage.setItem("mt-theme", h);
+      storage.setItem("mt-lang", l);
+      storage.setItem("mt-theme", h);
     }
     if (
       !matchMedia("(prefers-reduced-motion: reduce)").matches &&
@@ -222,15 +221,32 @@ function App() {
     </div>
   );
   const [user, setUser] = useState(undefined);
+  const [offline, setOffline] = useState(false);
+  const [retry, setRetry] = useState(0);
   useEffect(() => {
     const reset = () => setUser(null);
     window.addEventListener("signedout", reset);
     api("me")
       .then((data) => setUser(data?.name ? data : null))
-      .catch(reset);
+      .catch(() => setOffline(true));
     return () => window.removeEventListener("signedout", reset);
-  }, []);
-  if (user === undefined) return null;
+  }, [retry]);
+  if (offline)
+    return (
+      <div className="waiting">
+        <button
+          className="primary"
+          onClick={() => {
+            setOffline(false);
+            setRetry((v) => v + 1);
+          }}
+        >
+          {t("ارتباط با ممدتیوب برقرار نشد.")} {t("تلاش دوباره")}
+        </button>
+      </div>
+    );
+  if (user === undefined)
+    return <div className="waiting">{t("در حال ورود…")}</div>;
   if (!user) return <Login controls={controls} onLogin={setUser} />;
   return (
     <Suspense fallback={<div className="waiting">{t("در حال ورود…")}</div>}>

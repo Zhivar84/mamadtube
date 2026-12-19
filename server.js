@@ -1,3 +1,4 @@
+import { authenticate, requestConfirmation, confirm } from "./access.js";
 import express from "express";
 import { scrypt, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
@@ -34,21 +35,12 @@ app.use(
       (!req.get("X-Hall") || req.get("Sec-Fetch-Site") === "cross-site")
     )
       return bad(res, "درخواست نامعتبر است.", 403);
-    const cookie = req.headers.cookie?.match(
-      /(?:^|; *)hall=([a-f0-9]{64})(?:;|$)/,
-    )?.[1];
-    if (cookie) {
-      req.session = digest(cookie);
-      req.user = db
-        .prepare(
-          "SELECT users.id,name, users.id=1 AS isAdmin FROM sessions JOIN users ON uid=users.id WHERE token=? AND expires>?",
-        )
-        .get(req.session, Date.now());
-    }
+    authenticate(req);
     next();
   },
   express.json({ limit: "32kb" }),
 );
+app.post("/api/confirm", confirm);
 app.get("/api/me", (req, res) => res.json(req.user || null));
 
 const hash = promisify(scrypt);
@@ -149,6 +141,7 @@ app.post(["/api/join", "/api/login"], async (req, res) => {
     user.id,
     Date.now() + maxAge,
   );
+  const confirmation = requestConfirmation(req, res, session);
   res.cookie("hall", session, {
     httpOnly: true,
     sameSite: "lax",
@@ -158,7 +151,7 @@ app.post(["/api/join", "/api/login"], async (req, res) => {
       process.env.SECURE_COOKIE === "1",
     maxAge,
   });
-  res.json({ ...user, isAdmin: Number(user.id === 1) });
+  res.json({ ...user, isAdmin: Number(user.id === 1), confirmation });
 });
 app.use("/api", (req, res, next) =>
   req.user ? next() : bad(res, "دوباره وارد شو.", 401),
@@ -204,7 +197,8 @@ app.post("/api/password", async (req, res) => {
 });
 app.post("/api/logout", (req, res) => {
   db.prepare("DELETE FROM sessions WHERE token=?").run(req.session);
-  res.clearCookie("hall").json({});
+  if (!req.tab) res.clearCookie("hall");
+  res.json({});
 });
 installHall(app, bad);
 app.use("/api", (req, res) => bad(res, "پیدا نشد.", 404));

@@ -25,7 +25,7 @@ import {
   X,
   Copy,
 } from "lucide-react";
-import { api } from "./api";
+import { api, listen, fileUrl, storage } from "./api";
 import "./inside.css";
 import { Dashboard, Member } from "./Dashboard";
 import { SectionArt } from "./SectionArt";
@@ -205,7 +205,7 @@ function Composer({ kind, onSent }) {
   );
 }
 function Item({ item, kind, user, like }) {
-  const path = "/api/file/" + item.file;
+  const path = fileUrl(item);
   const time = new Date(item.created).toLocaleString(
     isEnglish() ? "en-US" : "fa-IR",
     { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" },
@@ -228,7 +228,7 @@ function Item({ item, kind, user, like }) {
             ) : item.mime.startsWith("audio/") ? (
               <audio controls preload="none" src={path} />
             ) : null)}
-          <a href={path + "?download=1"} download={item.filename}>
+          <a href={fileUrl(item, true)} download={item.filename}>
             <Download />
             <bdi>{item.filename}</bdi>
             <small dir="ltr">{formatBytes(item.size)}</small>
@@ -539,16 +539,16 @@ export default function Hall({ user, onLogout, controls }) {
   const home = kind === "home";
   const preference = "mt-area-" + user.id;
   const [shareArea, setShareArea] = useState(
-    () => localStorage.getItem(preference) !== "hidden",
+    () => storage.getItem(preference) !== "hidden",
   );
   function toggleArea() {
-    localStorage.setItem(preference, shareArea ? "hidden" : "visible");
+    storage.setItem(preference, shareArea ? "hidden" : "visible");
     setShareArea(!shareArea);
   }
   useEffect(() => {
     function sync(event) {
       if (event.key === preference || event.key === null)
-        setShareArea(localStorage.getItem(preference) !== "hidden");
+        setShareArea(storage.getItem(preference) !== "hidden");
     }
     window.addEventListener("storage", sync);
     return () => window.removeEventListener("storage", sync);
@@ -556,21 +556,7 @@ export default function Hall({ user, onLogout, controls }) {
   const area = shareArea ? (mode === "voice" ? "call" : mode || kind) : "";
 
   useEffect(() => {
-    const stream = new EventSource(
-      "/api/events?area=" + encodeURIComponent(area),
-    );
-    stream.onmessage = () => setRevision((v) => v + 1);
-    stream.addEventListener("presence", (e) => setOnline(JSON.parse(e.data)));
-    stream.onopen = () => setRevision((v) => v + 1);
-    stream.onerror = () => {
-      setOnline(null);
-      api("me")
-        .then((result) => {
-          if (!result) onLogout();
-        })
-        .catch(() => {});
-    };
-    return () => stream.close();
+    return listen(area, setOnline, () => setRevision((v) => v + 1));
   }, [area]);
   function go(id) {
     if (mode && (id === "voice" || id === "stream") && id !== connection) {

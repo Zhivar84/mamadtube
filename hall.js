@@ -1,3 +1,4 @@
+import { withMedia } from "./access.js";
 import { db, token, storage, invite } from "./database.js";
 import { AccessToken, TrackSource } from "livekit-server-sdk";
 import express from "express";
@@ -117,7 +118,8 @@ export function installHall(app, bad) {
         FROM entries e JOIN users u ON u.id=e.uid LEFT JOIN files f ON f.id=e.file
         WHERE ${filter} AND e.id<@before ORDER BY e.id DESC LIMIT 50`,
         )
-        .all(args),
+        .all(args)
+        .map((item) => withMedia(req, item)),
     );
   });
   app.post("/api/items/:kind", (req, res) => {
