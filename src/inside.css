@@ -859,3 +859,38 @@ article bdi,
     transition: none;
   }
 }
+.invite-types,
+.permanent-list > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.invite-types button {
+  flex: 1;
+}
+.invite-types button[aria-pressed="true"] {
+  color: var(--accent);
+  border-color: currentColor;
+}
+.permanent-list summary {
+  cursor: pointer;
+}
+.permanent-list > div {
+  border-top: 1px solid var(--line);
+  margin-top: 12px;
+  padding-top: 10px;
+  flex-wrap: wrap;
+}
+.permanent-list small {
+  margin-inline-end: auto;
+  color: var(--dim);
+}
+.sheet .invite code {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.sheet input[name="customInvite"] + small {
+  color: var(--dim);
+  display: block;
+  margin-top: 8px;
+}

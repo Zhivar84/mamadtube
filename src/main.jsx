@@ -67,7 +67,7 @@ function Login({ onLogin, controls }) {
               <input
                 id="code"
                 name="invite"
-                placeholder={t("کد دعوت یک‌بارمصرف")}
+                placeholder={t("کد دعوت")}
                 required
                 autoComplete="off"
                 maxLength={100}

@@ -44,7 +44,12 @@ sudo journalctl -u mamadtube -u mamadtube-https -n 50 --no-pager
 
 ## حالا توی ممدتیوب چه خبره؟
 
-ممدتیوب یه جای خصوصی برای جمع دوستاته. بعد از اولین ورود، از صفحهٔ اصلی یا منوی حساب برو سراغ **دعوت دوستان**. برای هر نفر یه کد جدا بساز و خصوصی براش بفرست. هر کد یه بار مصرف می‌شه و ۲۴ ساعت اعتبار داره. دوستت با همون کد ثبت‌نام می‌کنه و خودش هم می‌تونه بقیه رو دعوت کنه.
+ممدتیوب یه جای خصوصی برای جمع دوستاته. بعد از اولین ورود، از صفحهٔ اصلی یا منوی حساب برو سراغ **دعوت دوستان**. هر عضو می‌تونه یکی از این دو مدل دعوت رو بسازه.
+
+- **۲۴ ساعته** برای دعوت یه نفره. با اولین ثبت‌نام موفق یا بعد از ۲۴ ساعت از کار می‌افته.
+- **دائمی** برای چند نفره و محدودیت زمان و تعداد استفاده نداره. می‌تونی خودت یه کد آزاد انتخاب کنی یا کادر رو خالی بذاری تا برات کد تصادفی بسازه. کد دلخواه ۴ تا ۶۴ نویسه‌ست، با حرف یا عدد شروع می‌شه و به بزرگی و کوچکی حروف انگلیسی حساسه.
+
+کد رو موقع ساخت کپی کن. اگه کسی کد دائمی رو بدونه می‌تونه عضو بشه، پس یه کد سخت انتخاب کن و فقط خصوصی بفرست. توی **دعوت دوستان ← دائمی ← مدیریت کدهای دائمی**، دو نویسهٔ آخر و زمان ساخت کدهای خودت رو می‌بینی. برای بستن راه عضویت با یه کد، لغوش کن. حساب‌هایی که قبلاً با اون کد ساخته شدن باقی می‌مونن.
 
 ### چت عمومی، گروهی و خصوصی
 
@@ -77,6 +82,13 @@ LIVEKIT_API_SECRET=your-secret
 ```
 
 بعد از تغییر تنظیمات، روی سروری که با اسکریپت دامنه نصب شده `sudo systemctl restart mamadtube` بزن. برای اجرای محلی برنامه رو ببند و `bash install.sh` رو دوباره اجرا کن.
+
+### اگه توی ویس هستیم و صدا دوبار میاد چی؟
+
+- **استریمر** موقع اشتراک صفحه، گزینهٔ اشتراک صدا رو توی پنجرهٔ مرورگر فعال کن. اگه مرورگر صدای تب یا سیستم رو بده، دکمهٔ **صدای بازی** کنار **میکروفون** میاد. می‌تونی میکروفون رو ببندی و صدای بازی رو باز بذاری، یا برعکس.
+- **بیننده** روی پخش صدا بزن و توی همون کارت **صدای استریمر** یا **صدای بازی** رو جدا قطع کن. این انتخاب روی بقیه اثری نداره. منبعی که جداگانه بستی از اون لحظه توی بازپخش محلی هم نمیاد.
+
+اگه خود ویس جزو صدای سیستم ضبط بشه، با بستن میکروفون از صدای سیستم جدا نمی‌شه. اگه بازی توی مرورگره فقط تب بازی رو با صدا به اشتراک بذار.
 
 ### اگه می‌خوای LiveKit روی سرور خودت باشه
 
@@ -154,7 +166,7 @@ Open http://localhost:3000 and choose **Sign up**. Use the one-time setup code p
 
 On upgrades, the original owner keeps their profile, content and password. They can sign in as `admin` or with their original username. If another member already had the username `admin` before the upgrade, each person keeps their original sign-in and permissions.
 
-After signing in, use the account menu at the top to change your password or sign out. A password change ends all other sessions. Every signed-in member can open **Invite friends → Create invite** on Home or in the account menu. Share the code privately with one friend. The server operator can also run `npm run invite`. Codes are single-use and expire after 24 hours.
+After signing in, use the account menu at the top to change your password or sign out. A password change ends all other sessions. Every signed-in member can open **Invite friends → Create invite** on Home or in the account menu. Share the code privately with one friend. The server operator can also run `npm run invite`. The default and CLI codes are single-use and expire after 24 hours. Select Permanent to issue a reusable random or unique custom code. Copy it immediately and revoke it under Manage permanent codes when needed.
 
 Home sits in the middle of the floating navigation bar. It shows your device’s local time and date, online members and the three most recent group contributions. The activity list shows names, action types and times. Select an activity to open its section.
 
@@ -171,6 +183,8 @@ Direct messages, their replies and attachments are restricted by the server to t
 When cookies work, the session stays in an HttpOnly cookie. For embedded previews where cookies are blocked, the browser confirms sign-in with a one-use ticket and keeps the alternative credential in session storage for this tab. If storage is also blocked, reloading requires signing in again. Media playback in this mode uses temporary signed file links. Treat these links as private and omit query strings from proxy logs.
 
 ### Media
+
+Broadcasters can mute their microphone and shared game audio independently. Enable audio in the browser’s screen picker. Viewers can toggle each available source separately for playback and new replay footage. Audio already mixed into one system track cannot be separated.
 
 Copy `.env.example` to `.env` and set `LIVEKIT_URL`, `LIVEKIT_API_KEY` and `LIVEKIT_API_SECRET` from your own LiveKit deployment or LiveKit Cloud. Use a WSS URL and keep keys on the server. Restart with `npm start`. Without these settings the rest of the app works and the media rooms display a configuration message.
 

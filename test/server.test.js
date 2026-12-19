@@ -21,6 +21,15 @@ test(
       LIVEKIT_API_KEY: "local",
       LIVEKIT_API_SECRET: randomBytes(32).toString("hex"),
     };
+    // Start from the previous schema and preserve its one-time invite.
+    const legacy = new DatabaseSync(data + "/hall.db");
+    legacy.exec(
+      "CREATE TABLE invites(code TEXT PRIMARY KEY, expires INTEGER NOT NULL)",
+    );
+    legacy
+      .prepare("INSERT INTO invites VALUES(?,?)")
+      .run("legacy-hash", Date.now() + 86400000);
+    legacy.close();
     const server = spawn(process.execPath, ["server.js"], {
       env,
       stdio: ["ignore", "pipe", "inherit"],
@@ -48,6 +57,14 @@ test(
         body: raw ? body : JSON.stringify(body),
       });
     }
+    const migrated = new DatabaseSync(data + "/hall.db");
+    assert.equal(
+      migrated
+        .prepare("SELECT owner FROM invites WHERE code='legacy-hash'")
+        .get().owner,
+      null,
+    );
+    migrated.close();
     const invite = execFileSync(process.execPath, ["invite.js"], { env })
       .toString()
       .trim();
@@ -388,6 +405,37 @@ test(
     assert.equal((await get("live-art/" + gif, outsider)).art, gif);
     assert.equal(
       (await request("file/" + gif, undefined, outsider)).status,
+      200,
+    );
+    const permanent = { permanent: true, custom: "جمع_دوستان-42" };
+    const [a, b] = await Promise.all([
+      request("invite", permanent, guest),
+      request("invite", permanent, guest),
+    ]);
+    assert.deepEqual([a.status, b.status].sort(), [200, 409]);
+    const reusable = await (a.ok ? a : b).json();
+    assert.equal(reusable.code, permanent.custom);
+    assert.equal(
+      (await request("invite", { permanent: true, custom: "bad name" }, guest))
+        .status,
+      400,
+    );
+    assert.equal(
+      (await request("invite", { permanent: "false" }, guest)).status,
+      400,
+    );
+    const [record] = await get("invites", guest);
+    assert.deepEqual(await get("invites", outsider), []);
+    const revoke = "invites/" + record.reference + "/revoke";
+    assert.equal((await request(revoke, {}, outsider)).status, 404);
+    const joinWithCode = (name) =>
+      request("join", { ...credentials, name, invite: reusable.code });
+    for (const name of ["fourth", "fifth"])
+      assert.equal((await joinWithCode(name)).status, 200);
+    assert.equal((await request(revoke, {}, guest)).status, 200);
+    assert.equal((await joinWithCode("sixth")).status, 400);
+    assert.equal(
+      (await request("invite", { permanent: true }, guest)).status,
       200,
     );
     // Verify both login modes and the one-use handshake.

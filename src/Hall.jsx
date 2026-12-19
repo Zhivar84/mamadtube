@@ -510,6 +510,30 @@ function Sheet({
     [error, setError] = useState(""),
     [done, setDone] = useState(false);
   const [code, setCode] = useState("");
+  const [permanent, setPermanent] = useState(false),
+    [custom, setCustom] = useState(""),
+    [issued, setIssued] = useState([]),
+    [revoking, confirmRevoke] = useState(null);
+  useEffect(() => {
+    if (page !== "invite" || !permanent) return;
+    let active = true;
+    api("invites")
+      .then((rows) => {
+        if (active) setIssued(rows);
+      })
+      .catch((e) => {
+        if (active) setError(e.message);
+      });
+    return () => {
+      active = false;
+    };
+  }, [page, permanent, code]);
+  function clearInvite() {
+    setCode("");
+    setDone(false);
+    setError("");
+    confirmRevoke(null);
+  }
   useEffect(() => {
     const node = dialog.current;
     node.showModal();
@@ -744,10 +768,59 @@ function Sheet({
         )}
         {page === "invite" && (
           <>
-            <p>{t("این کد فقط یک بار و تا ۲۴ ساعت قابل استفاده است.")}</p>
+            <div className="invite-types">
+              {[false, true].map((value) => (
+                <button
+                  type="button"
+                  className="soft"
+                  key={String(value)}
+                  aria-pressed={permanent === value}
+                  disabled={busy}
+                  onClick={() => {
+                    if (value !== permanent) {
+                      clearInvite();
+                      setPermanent(value);
+                    }
+                  }}
+                >
+                  {t(value ? "دائمی" : "۲۴ ساعته")}
+                </button>
+              ))}
+            </div>
+            <p>
+              {t(
+                permanent
+                  ? "این کد تا وقتی لغوش کنی، برای عضویت افراد مختلف کار می‌کنه."
+                  : "این کد فقط یک بار و تا ۲۴ ساعت قابل استفاده است.",
+              )}
+            </p>
+            {permanent && !code && (
+              <label>
+                {t("کد دلخواه (اختیاری)")}
+                <input
+                  name="customInvite"
+                  disabled={busy}
+                  dir="auto"
+                  autoComplete="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  value={custom}
+                  onChange={(e) => {
+                    setCustom(e.target.value);
+                    setError("");
+                  }}
+                  placeholder={t("خالی بذار تا کد تصادفی ساخته بشه")}
+                />
+                <small>
+                  {t(
+                    "۴ تا ۶۴ نویسه از حروف، اعداد، نقطه، خط تیره و زیرخط. حدس زدنش سخت باشه.",
+                  )}
+                </small>
+              </label>
+            )}
             {code && (
               <div className="invite">
-                <code dir="ltr">{code}</code>
+                <code dir="auto">{code}</code>
                 <button
                   className="icon"
                   aria-label={t("کپی کد")}
@@ -768,7 +841,19 @@ function Sheet({
               className="primary"
               onClick={() =>
                 run(async () => {
-                  setCode((await api("invite", {})).code);
+                  if (permanent && code) {
+                    clearInvite();
+                    setCustom("");
+                    return;
+                  }
+                  setCode(
+                    (
+                      await api("invite", {
+                        permanent,
+                        custom: permanent ? custom : "",
+                      })
+                    ).code,
+                  );
                   setDone(false);
                 })
               }
@@ -776,6 +861,53 @@ function Sheet({
               <UserPlus />
               {t(code ? "کد جدید بساز" : "کد دعوت بساز")}
             </button>
+            {permanent && issued.length > 0 && (
+              <details className="permanent-list">
+                <summary>
+                  {t("مدیریت کدهای دائمی")} ({issued.length})
+                </summary>
+                {issued.map(({ reference, hint, created }) => (
+                  <div key={reference}>
+                    <bdi dir="ltr">•••{hint}</bdi>
+                    <small>
+                      {new Date(created).toLocaleString(
+                        isEnglish() ? "en" : "fa-IR",
+                        { dateStyle: "short", timeStyle: "short" },
+                      )}
+                    </small>
+                    <button
+                      className="soft leave"
+                      disabled={busy}
+                      onClick={() => {
+                        if (revoking !== reference) {
+                          confirmRevoke(reference);
+                          return;
+                        }
+                        run(async () => {
+                          await api("invites/" + reference + "/revoke", {});
+                          setIssued((rows) =>
+                            rows.filter((r) => r.reference !== reference),
+                          );
+                          clearInvite();
+                          setCustom("");
+                        });
+                      }}
+                    >
+                      {t(revoking === reference ? "تأیید لغو" : "لغو کد")}
+                    </button>
+                    {revoking === reference && (
+                      <button
+                        className="icon"
+                        aria-label={t("انصراف")}
+                        onClick={() => confirmRevoke(null)}
+                      >
+                        <X />
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </details>
+            )}
           </>
         )}
         {page === "password" &&

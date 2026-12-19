@@ -1,4 +1,4 @@
-import { Track, VideoPreset } from "livekit-client";
+import { LocalAudioTrack, Track, VideoPreset } from "livekit-client";
 export const profiles = {
   "360p30": [640, 360, 30, 800],
   "480p30": [852, 480, 30, 1400],
@@ -49,7 +49,13 @@ export async function captureVideo(screen, quality) {
     throw e;
   }
 }
-export async function publishVideo(room, screen, quality, prepared) {
+export async function publishVideo(
+  room,
+  screen,
+  quality,
+  prepared,
+  gameMuted = false,
+) {
   const media = prepared || (await captureVideo(screen, quality));
   const me = room.localParticipant;
   const video = media.getVideoTracks()[0];
@@ -74,11 +80,15 @@ export async function publishVideo(room, screen, quality, prepared) {
     published.track.mtQuality = quality;
     const sound = media.getAudioTracks()[0];
     if (sound) {
-      await me.publishTrack(sound, { source: Track.Source.ScreenShareAudio });
+      // Apply the previous choice before the first packet of a replacement share.
+      const game = new LocalAudioTrack(sound, undefined, true);
+      game.source = Track.Source.ScreenShareAudio;
+      if (gameMuted) await game.mute();
+      await me.publishTrack(game, { source: Track.Source.ScreenShareAudio });
       video.addEventListener(
         "ended",
         () => {
-          me.unpublishTrack(sound).catch(() => {});
+          me.unpublishTrack(game).catch(() => {});
           sound.stop();
         },
         { once: true },

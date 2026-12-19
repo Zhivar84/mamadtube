@@ -9,7 +9,7 @@ export const db = new DatabaseSync(path.join(storage, "hall.db"));
 db.exec(`
   PRAGMA journal_mode = WAL;
   PRAGMA busy_timeout = 5000;
-  CREATE TABLE IF NOT EXISTS invites (code TEXT PRIMARY KEY, expires INTEGER NOT NULL);
+
   CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY, name TEXT UNIQUE COLLATE NOCASE, salt TEXT, hash BLOB);
   CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, uid INTEGER REFERENCES users(id), expires INTEGER);
   CREATE TABLE IF NOT EXISTS files (id TEXT PRIMARY KEY, uid INTEGER REFERENCES users(id), filename TEXT, mime TEXT, size INTEGER, ready INTEGER DEFAULT 0, created INTEGER);
@@ -19,13 +19,45 @@ db.exec(`
 export const digest = (value) =>
   createHash("sha256").update(value).digest("hex");
 export const token = () => randomBytes(32).toString("hex");
-export function invite() {
-  const key = randomBytes(12).toString("base64url");
-  db.prepare("INSERT INTO invites VALUES (?,?)").run(
-    digest(key),
-    Date.now() + 86400000,
-  );
-  return key;
+// NULL expiry means reusable. Keep the original hashed one-time codes on upgrade.
+db.exec("BEGIN IMMEDIATE");
+try {
+  const old = db
+    .prepare("PRAGMA table_info(invites)")
+    .all()
+    .some((c) => c.name === "expires" && c.notnull);
+  if (old) db.exec("ALTER TABLE invites RENAME TO old_invites");
+  db.exec(`CREATE TABLE IF NOT EXISTS invites (
+   code TEXT PRIMARY KEY, expires INTEGER, owner INTEGER REFERENCES users(id),
+   reference TEXT UNIQUE, hint TEXT, created INTEGER,
+   CHECK(expires IS NOT NULL OR (owner IS NOT NULL AND reference IS NOT NULL))
+ )`);
+  if (old)
+    db.exec(
+      "INSERT INTO invites(code,expires) SELECT code,expires FROM old_invites; DROP TABLE old_invites",
+    );
+  db.exec("COMMIT");
+} catch (e) {
+  db.exec("ROLLBACK");
+  throw e;
+}
+export function invite(owner = null, custom = "") {
+  const key = custom || randomBytes(12).toString("base64url");
+  const now = Date.now();
+  const result = db
+    .prepare(
+      `INSERT INTO invites(code,expires,owner,reference,hint,created)
+ VALUES(?,?,?,?,?,?) ON CONFLICT(code) DO NOTHING`,
+    )
+    .run(
+      digest(key),
+      owner ? null : now + 86400000,
+      owner,
+      owner ? token() : null,
+      owner ? Array.from(key).slice(-2).join("") : null,
+      now,
+    );
+  return result.changes ? key : null;
 }
 
 // Preserve existing entries as group content when upgrading an installation.

@@ -1,4 +1,25 @@
 const english = {
+  انصراف: "Cancel",
+  "۲۴ ساعته": "24 hours",
+  دائمی: "Permanent",
+  "کد دلخواه (اختیاری)": "Custom code (optional)",
+  "خالی بذار تا کد تصادفی ساخته بشه": "Leave blank for a random code",
+  "۴ تا ۶۴ نویسه از حروف، اعداد، نقطه، خط تیره و زیرخط. حدس زدنش سخت باشه.":
+    "Use 4–64 letters, numbers, dots, hyphens or underscores. Make it hard to guess.",
+  "کد باید ۴ تا ۶۴ نویسه باشد و با حرف یا عدد شروع شود.":
+    "Use 4–64 characters and start with a letter or number.",
+  "این کد قبلاً انتخاب شده. یه کد دیگه امتحان کن.":
+    "Code taken. Try another one.",
+  "این کد تا وقتی لغوش کنی، برای عضویت افراد مختلف کار می‌کنه.":
+    "Multiple people can join with this code until you revoke it.",
+  "مدیریت کدهای دائمی": "Manage permanent codes",
+  "لغو کد": "Revoke",
+  "تأیید لغو": "Confirm",
+  "صدای بازی": "Game audio",
+  "صدای استریمر": "Streamer mic",
+  "برای صدای بازی، اشتراک صفحه رو با گزینهٔ اشتراک صدا شروع کن.":
+    "For game audio, share your screen with audio enabled.",
+
   "جست‌وجوی گروه": "Search groups",
   "گروهی پیدا نشد": "No matching groups",
   "هنوز عضو گروهی نیستی. از بالا یکی بساز.": "No groups yet. Create one above.",

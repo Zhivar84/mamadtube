@@ -10,6 +10,7 @@ import {
   ScreenShareOff,
   PhoneOff,
   Volume2,
+  VolumeX,
 } from "lucide-react";
 import { api } from "./api";
 import { Studio } from "./Studio";
@@ -52,6 +53,7 @@ function Participant({ person }) {
 }
 
 function Watch({ host, audible, listen }) {
+  const [muted, setMuted] = useState({});
   const [tracks, setTracks] = useState([]),
     [error, setError] = useState(""),
     [attempt, retry] = useState(0);
@@ -103,6 +105,7 @@ function Watch({ host, audible, listen }) {
       r.disconnect();
     };
   }, [host.id, attempt]);
+  const selected = tracks.filter((p) => p.kind !== "audio" || !muted[p.source]);
   return (
     <section className="viewer">
       <div className="controls">
@@ -119,6 +122,31 @@ function Watch({ host, audible, listen }) {
           <Volume2 />
           {t(audible ? "قطع صدا" : "پخش صدا")}
         </button>
+        {[Track.Source.Microphone, Track.Source.ScreenShareAudio].map(
+          (source) => {
+            if (!tracks.some((p) => p.source === source)) return null;
+            const Icon = muted[source] ? VolumeX : Volume2;
+            return (
+              <button
+                key={source}
+                type="button"
+                className="soft"
+                data-source={source}
+                aria-pressed={!muted[source]}
+                onClick={() =>
+                  setMuted((m) => ({ ...m, [source]: !m[source] }))
+                }
+              >
+                <Icon />
+                {t(
+                  source === Track.Source.Microphone
+                    ? "صدای استریمر"
+                    : "صدای بازی",
+                )}
+              </button>
+            );
+          },
+        )}
       </div>
       {error ? (
         <button
@@ -137,9 +165,9 @@ function Watch({ host, audible, listen }) {
             <p>{t("هنوز تصویری پخش نمی‌شود.")}</p>
           )}
           {current.current && (
-            <Studio room={current.current} pubs={tracks} audible={audible}>
+            <Studio room={current.current} pubs={selected} audible={audible}>
               {audible &&
-                tracks
+                selected
                   .filter((p) => p.kind === "audio")
                   .map((p) => (
                     <Media key={p.trackSid} track={p.track} local={false} />
@@ -349,6 +377,8 @@ export default function Live({ kind, onMode, mode, user, revision }) {
     }
   }
   const me = room?.localParticipant;
+  const game = me?.getTrackPublication(Track.Source.ScreenShareAudio);
+  const [gameMuted, setGameMuted] = useState(false);
   async function changeQuality(value) {
     // Keep the existing broadcast if the picker is cancelled or constraints fail.
     const screens = [true, false].filter((screen) =>
@@ -360,7 +390,7 @@ export default function Live({ kind, onMode, mode, user, revision }) {
         pending.set(screen, await captureVideo(screen, value));
       for (const screen of screens) {
         await stopVideo(me, screen);
-        await publishVideo(room, screen, value, pending.get(screen));
+        await publishVideo(room, screen, value, pending.get(screen), gameMuted);
         pending.delete(screen);
       }
       setQuality(value);
@@ -391,7 +421,9 @@ export default function Live({ kind, onMode, mode, user, revision }) {
       ScreenShareOff,
       t("اشتراک صفحه"),
       (enabled) =>
-        enabled ? publishVideo(room, true, quality) : stopVideo(me, true),
+        enabled
+          ? publishVideo(room, true, quality, undefined, gameMuted)
+          : stopVideo(me, true),
     ],
   ];
   return (
@@ -438,6 +470,26 @@ export default function Live({ kind, onMode, mode, user, revision }) {
                     {title}
                   </button>
                 ))}
+            {!voice && game?.track && (
+              <button
+                type="button"
+                className="soft"
+                data-source={Track.Source.ScreenShareAudio}
+                aria-pressed={!game.isMuted}
+                disabled={busy}
+                onClick={() =>
+                  act(async () => {
+                    const mute = !game.isMuted;
+                    if (mute) await game.mute();
+                    else await game.unmute();
+                    setGameMuted(mute);
+                  })
+                }
+              >
+                {game.isMuted ? <VolumeX /> : <Volume2 />}
+                {t("صدای بازی")}
+              </button>
+            )}
             {blocked && (
               <button
                 className="soft"
@@ -452,6 +504,11 @@ export default function Live({ kind, onMode, mode, user, revision }) {
               {t("قطع ارتباط")}
             </button>
           </div>
+          {!voice && me?.isScreenShareEnabled && !game?.track && !busy && (
+            <p>
+              {t("برای صدای بازی، اشتراک صفحه رو با گزینهٔ اشتراک صدا شروع کن.")}
+            </p>
+          )}
           {mode === "broadcast" &&
             !me?.isCameraEnabled &&
             !me?.isScreenShareEnabled && (

@@ -90,10 +90,15 @@ app.post(["/api/join", "/api/login"], async (req, res) => {
   const derived = await derive(password, salt);
   let user;
   if (signup) {
-    const code = digest(typeof invite === "string" ? invite.trim() : "");
+    const code = digest(
+      typeof invite === "string" ? invite.trim().normalize("NFC") : "",
+    );
     db.exec("BEGIN IMMEDIATE");
     try {
       if (
+        !db
+          .prepare("SELECT 1 FROM invites WHERE code=? AND expires IS NULL")
+          .get(code) &&
         !db
           .prepare("DELETE FROM invites WHERE code=? AND expires>?")
           .run(code, Date.now()).changes

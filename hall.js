@@ -100,7 +100,38 @@ export function installHall(app, bad) {
     });
   });
   app.post("/api/invite", (req, res) => {
-    res.json({ code: invite() });
+    const { permanent = false, custom = "" } = req.body || {};
+    if (typeof permanent !== "boolean" || typeof custom !== "string")
+      return bad(res, "درخواست نامعتبر است.");
+    const key = custom.trim().normalize("NFC");
+    if (
+      key &&
+      (!permanent ||
+        !/^[\p{L}\p{N}][\p{L}\p{M}\p{N}_.\u200c-]{3,63}$/u.test(key))
+    )
+      return bad(res, "کد باید ۴ تا ۶۴ نویسه باشد و با حرف یا عدد شروع شود.");
+    const code = invite(permanent ? req.user.id : null, key);
+    if (!code)
+      return bad(res, "این کد قبلاً انتخاب شده. یه کد دیگه امتحان کن.", 409);
+    res.json({ code, permanent });
+  });
+  app.get("/api/invites", (req, res) => {
+    res.json(
+      db
+        .prepare(
+          "SELECT reference,hint,created FROM invites WHERE owner=? AND expires IS NULL ORDER BY created DESC",
+        )
+        .all(req.user.id),
+    );
+  });
+  app.post("/api/invites/:reference/revoke", (req, res) => {
+    const result = db
+      .prepare(
+        "DELETE FROM invites WHERE owner=? AND reference=? AND expires IS NULL",
+      )
+      .run(req.user.id, req.params.reference);
+    if (!result.changes) return bad(res, "پیدا نشد.", 404);
+    res.json({});
   });
   // Share only the actor and time of a group action, never message or file content.
   app.get("/api/activity", (req, res) => {
