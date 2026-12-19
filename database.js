@@ -92,6 +92,17 @@ if (!voiceFields.some((f) => f.name === "owner"))
 const liveFields = db.prepare("PRAGMA table_info(liveRooms)").all();
 if (!liveFields.some((f) => f.name === "owner"))
   db.exec("ALTER TABLE liveRooms ADD COLUMN owner INTEGER REFERENCES users(id)");
+db.exec(`
+  CREATE TABLE IF NOT EXISTS comments (
+    id INTEGER PRIMARY KEY,
+    entry INTEGER NOT NULL REFERENCES entries(id) ON DELETE CASCADE,
+    uid INTEGER NOT NULL REFERENCES users(id),
+    body TEXT NOT NULL,
+    created INTEGER NOT NULL,
+    edited INTEGER
+  );
+  CREATE INDEX IF NOT EXISTS entry_comments ON comments(entry, id);
+`);
 const userFields = db.prepare("PRAGMA table_info(users)").all();
 if (!userFields.some((f) => f.name === "display_name"))
   db.exec("ALTER TABLE users ADD COLUMN display_name TEXT");

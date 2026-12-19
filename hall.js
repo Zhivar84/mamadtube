@@ -544,7 +544,8 @@ export function installHall(app, bad) {
           `SELECT e.*,a.style,u.name,u.display_name AS displayName,u.avatar,f.filename,f.size,f.mime,
         parent.name AS replyName,parent.display_name AS replyDisplayName,substr(original.body,1,160) AS replyText,
         (SELECT count(*) FROM likes WHERE entry=e.id) AS likes,
-        EXISTS(SELECT 1 FROM likes WHERE entry=e.id AND uid=@uid) AS liked
+        EXISTS(SELECT 1 FROM likes WHERE entry=e.id AND uid=@uid) AS liked,
+        (SELECT count(*) FROM comments WHERE entry=e.id) AS comments
         FROM entries e JOIN users u ON u.id=e.uid LEFT JOIN files f ON f.id=e.file
         LEFT JOIN entries original ON original.id=e.reply
         LEFT JOIN users parent ON parent.id=original.uid
@@ -678,6 +679,7 @@ export function installHall(app, bad) {
     try {
       db.prepare("UPDATE entries SET reply=NULL WHERE reply=?").run(id);
       db.prepare("DELETE FROM likes WHERE entry=?").run(id);
+      db.prepare("DELETE FROM comments WHERE entry=?").run(id);
       db.prepare("DELETE FROM entries WHERE id=?").run(id);
       db.exec("COMMIT");
     } catch (e) {
@@ -711,6 +713,95 @@ export function installHall(app, bad) {
       .get(id).total;
     notify(entry.uid, entry.peer, entry.gid);
     res.json({ likes, liked });
+  });
+  function accessibleEntry(id, uid) {
+    if (!Number.isSafeInteger(id) || id <= 0) return null;
+    const entry = db
+      .prepare(
+        "SELECT id,uid,peer,gid,kind FROM entries WHERE id=? AND (peer IS NULL OR uid=? OR peer=?)",
+      )
+      .get(id, uid, uid);
+    if (!entry || (entry.gid && !member(entry.gid, uid))) return null;
+    return entry;
+  }
+  app.get("/api/items/:id/comments", (req, res) => {
+    const id = Number(req.params.id);
+    const entry = accessibleEntry(id, req.user.id);
+    if (!entry) return bad(res, "مطلب پیدا نشد.", 404);
+    const rows = db
+      .prepare(
+        `SELECT c.id,c.entry,c.uid,c.body,c.created,c.edited,u.name,u.display_name AS displayName,u.avatar
+         FROM comments c JOIN users u ON u.id=c.uid
+         WHERE c.entry=? ORDER BY c.id ASC LIMIT 200`,
+      )
+      .all(id)
+      .map((row) =>
+        withAvatar(req, {
+          ...row,
+          canDelete: Boolean(
+            req.user.isAdmin ||
+              row.uid === req.user.id ||
+              entry.uid === req.user.id,
+          ),
+        }),
+      );
+    res.json(rows);
+  });
+  app.post("/api/items/:id/comments", (req, res) => {
+    const id = Number(req.params.id);
+    const entry = accessibleEntry(id, req.user.id);
+    if (!entry) return bad(res, "مطلب پیدا نشد.", 404);
+    const raw = req.body?.body;
+    if (typeof raw !== "string") return bad(res, "درخواست نامعتبر است.");
+    const body = raw.trim();
+    if (!body || body.length > 1000)
+      return bad(res, "دیدگاه باید بین ۱ تا ۱۰۰۰ نویسه باشد.");
+    const created = Date.now();
+    const r = db
+      .prepare("INSERT INTO comments(entry,uid,body,created) VALUES(?,?,?,?)")
+      .run(id, req.user.id, body, created);
+    const total = db
+      .prepare("SELECT count(*) AS total FROM comments WHERE entry=?")
+      .get(id).total;
+    notify(entry.uid, entry.peer, entry.gid);
+    res.json({
+      comment: withAvatar(req, {
+        id: r.lastInsertRowid,
+        entry: id,
+        uid: req.user.id,
+        body,
+        created,
+        edited: null,
+        name: req.user.name,
+        displayName: req.user.displayName ?? null,
+        avatar: req.user.avatar ?? null,
+        canDelete: true,
+      }),
+      comments: total,
+    });
+  });
+  app.post("/api/comments/:id/delete", (req, res) => {
+    const id = Number(req.params.id);
+    if (!Number.isSafeInteger(id) || id <= 0)
+      return bad(res, "درخواست نامعتبر است.");
+    const comment = db
+      .prepare("SELECT id,entry,uid FROM comments WHERE id=?")
+      .get(id);
+    if (!comment) return bad(res, "پیدا نشد.", 404);
+    const entry = accessibleEntry(comment.entry, req.user.id);
+    if (!entry) return bad(res, "پیدا نشد.", 404);
+    if (
+      !req.user.isAdmin &&
+      comment.uid !== req.user.id &&
+      entry.uid !== req.user.id
+    )
+      return bad(res, "درخواست نامعتبر است.", 403);
+    db.prepare("DELETE FROM comments WHERE id=?").run(id);
+    const total = db
+      .prepare("SELECT count(*) AS total FROM comments WHERE entry=?")
+      .get(comment.entry).total;
+    notify(entry.uid, entry.peer, entry.gid);
+    res.json({ entry: comment.entry, comments: total });
   });
 
   // One application process. Accept small sequential chunks and verify on-disk offsets before append.

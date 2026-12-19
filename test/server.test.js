@@ -858,5 +858,49 @@ test(
       (await req("items/chat?group=" + grp.id, undefined, bCookie)).status,
       404,
     );
+
+    // 5. Comments on posts & videos (CRUD, counts, access control, parent delete cleanup)
+    const post = await (
+      await req("items/posts", { body: "Grid post for comments" }, aCookie)
+    ).json();
+    const addedC = await (
+      await req("items/" + post.id + "/comments", { body: "اولین دیدگاه تست" }, bCookie)
+    ).json();
+    assert.equal(addedC.comments, 1);
+    assert.equal(addedC.comment.body, "اولین دیدگاه تست");
+    const postsAfter = await (await req("items/posts", undefined, cCookie)).json();
+    assert.equal(postsAfter.find((p) => p.id === post.id).comments, 1);
+    const listedC = await (
+      await req("items/" + post.id + "/comments", undefined, cCookie)
+    ).json();
+    assert.equal(listedC.length, 1);
+    assert.equal(listedC[0].canDelete, false);
+    assert.equal(
+      (await req("comments/" + addedC.comment.id + "/delete", {}, cCookie)).status,
+      403,
+    );
+    // Private DM comments stay inaccessible to outsiders
+    const dmPriv = await (
+      await req("items/chat", { peer: 2, body: "secret dm" }, aCookie)
+    ).json();
+    assert.equal(
+      (await req("items/" + dmPriv.id + "/comments", undefined, cCookie)).status,
+      404,
+    );
+    assert.equal(
+      (await req("items/" + dmPriv.id + "/comments", { body: "nope" }, cCookie)).status,
+      404,
+    );
+    // Deleting comment updates count cleanly
+    const delC = await (
+      await req("comments/" + addedC.comment.id + "/delete", {}, bCookie)
+    ).json();
+    assert.equal(delC.comments, 0);
+    // Deleting parent post cleans up its comments too
+    await req("items/" + post.id + "/comments", { body: "cleanup test" }, cCookie);
+    assert.equal(
+      (await req("items/" + post.id + "/delete", {}, aCookie)).status,
+      200,
+    );
   },
 );

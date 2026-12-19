@@ -283,6 +283,15 @@ const english = {
     "Wait until everyone leaves the channel first.",
   "حذف اتاق": "Delete room",
   "حذف کانال": "Delete channel",
+  "دیدگاه‌ها": "Comments",
+  "دیدگاه": "Comment",
+  "ارسال دیدگاه": "Post comment",
+  "اولین دیدگاه رو بنویس…": "Write the first comment…",
+  "هنوز دیدگاهی ثبت نشده.": "No comments yet.",
+  "دیدگاه باید بین ۱ تا ۱۰۰۰ نویسه باشد.":
+    "Comment must be between 1 and 1000 characters.",
+  "حذف دیدگاه": "Delete comment",
+  "مشاهده": "Open",
 };
 export const isEnglish = () => document.documentElement.lang === "en";
 export const t = (value) => (isEnglish() ? (english[value] ?? value) : value);

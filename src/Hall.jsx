@@ -29,6 +29,8 @@ import {
   Pencil,
   Trash2,
   Search,
+  MessageSquare,
+  Play,
 } from "lucide-react";
 import { api, listen, fileUrl, storage } from "./api";
 import "./inside.css";
@@ -38,6 +40,7 @@ import { Dashboard, Member } from "./Dashboard";
 import { SectionArt } from "./SectionArt";
 import { Avatar, displayLabel } from "./Avatar";
 import { Profile } from "./Profile";
+import { MediaModal } from "./Comments";
 
 const Live = lazy(() => import("./Live"));
 const pages = {
@@ -301,6 +304,7 @@ function Item({
   kind,
   user,
   like,
+  openModal,
   editItem,
   deleteItem,
   viewProfile,
@@ -308,15 +312,19 @@ function Item({
 }) {
   const path = fileUrl(item);
   const mine = user.id === item.uid;
+  const gridCard = kind === "videos" || kind === "posts";
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(item.body || "");
   const [saving, setSaving] = useState(false);
   const [confirmDel, setConfirmDel] = useState(false);
   const [copied, setCopied] = useState(false);
-  const time = new Date(item.created).toLocaleString(
-    isEnglish() ? "en-US" : "fa-IR",
-    { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" },
-  );
+  const locale = isEnglish() ? "en-US" : "fa-IR";
+  const time = new Date(item.created).toLocaleString(locale, {
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
   async function saveEdit(e) {
     e.preventDefault();
     if (saving) return;
@@ -329,7 +337,39 @@ function Item({
     }
   }
   return (
-    <article className={mine ? "mine" : ""}>
+    <article
+      className={
+        (mine ? "mine " : "") +
+        (kind === "videos"
+          ? "video-card"
+          : kind === "posts"
+            ? "post-card"
+            : "")
+      }
+    >
+      {gridCard && item.file && item.mime.startsWith("video/") && (
+        <button
+          type="button"
+          className="card-thumb"
+          aria-label={t("مشاهده") + " " + (item.body || item.filename)}
+          onClick={() => openModal(item)}
+        >
+          <video muted playsInline preload="metadata" src={path} />
+          <span className="thumb-play" aria-hidden="true">
+            <Play />
+          </span>
+        </button>
+      )}
+      {gridCard && item.file && item.mime.startsWith("image/") && (
+        <button
+          type="button"
+          className="card-thumb image-thumb"
+          aria-label={t("مشاهده") + " " + (item.body || item.filename)}
+          onClick={() => openModal(item)}
+        >
+          <img loading="lazy" src={path} alt={item.filename} />
+        </button>
+      )}
       <header>
         <button
           type="button"
@@ -347,7 +387,7 @@ function Item({
           ) : null}
         </time>
         <div className="item-actions">
-          {item.body && (
+          {item.body && !gridCard && (
             <button
               type="button"
               aria-label={copied ? t("کپی شد.") : t("کپی")}
@@ -453,11 +493,23 @@ function Item({
           </div>
         </form>
       ) : (
-        item.body && <p dir="auto">{item.body}</p>
+        item.body &&
+        (gridCard ? (
+          <button
+            type="button"
+            className="card-text-btn"
+            onClick={() => openModal(item)}
+          >
+            <p dir="auto">{item.body}</p>
+          </button>
+        ) : (
+          <p dir="auto">{item.body}</p>
+        ))
       )}
       {item.file && (
         <>
-          {kind !== "files" &&
+          {!gridCard &&
+            kind !== "files" &&
             (item.mime.startsWith("image/") ? (
               <img loading="lazy" src={path} alt={item.filename} />
             ) : item.mime.startsWith("video/") ? (
@@ -465,23 +517,52 @@ function Item({
             ) : item.mime.startsWith("audio/") ? (
               <audio controls preload="none" src={path} />
             ) : null)}
-          <a href={fileUrl(item, true)} download={item.filename}>
-            <Download />
-            <bdi>{item.filename}</bdi>
-            <small dir="ltr">{formatBytes(item.size)}</small>
-          </a>
+          {gridCard && item.mime.startsWith("audio/") && (
+            <audio controls preload="none" src={path} />
+          )}
+          {(!gridCard || kind === "files" || (!item.mime.startsWith("video/") && !item.mime.startsWith("image/"))) && (
+            <a href={fileUrl(item, true)} download={item.filename}>
+              <Download />
+              <bdi>{item.filename}</bdi>
+              <small dir="ltr">{formatBytes(item.size)}</small>
+            </a>
+          )}
         </>
       )}
       {kind !== "files" && (
-        <button
-          className="like"
-          aria-label={t("پسندیدن")}
-          aria-pressed={!!item.liked}
-          onClick={like}
-        >
-          <Heart />
-          {item.likes.toLocaleString(isEnglish() ? "en-US" : "fa-IR")}
-        </button>
+        <div className="card-footer">
+          <button
+            className="like"
+            aria-label={t("پسندیدن")}
+            aria-pressed={!!item.liked}
+            onClick={like}
+          >
+            <Heart />
+            {item.likes.toLocaleString(locale)}
+          </button>
+          {gridCard && (
+            <button
+              type="button"
+              className="comment-toggle"
+              aria-label={t("دیدگاه‌ها")}
+              onClick={() => openModal(item)}
+            >
+              <MessageSquare />
+              {(item.comments || 0).toLocaleString(locale)}
+            </button>
+          )}
+          {gridCard && item.file && (
+            <a
+              className="card-dl"
+              href={fileUrl(item, true)}
+              download={item.filename}
+              aria-label={item.filename}
+              title={item.filename}
+            >
+              <Download />
+            </a>
+          )}
+        </div>
       )}
     </article>
   );
@@ -491,6 +572,7 @@ function Timeline({ kind, user, revision, peer, choose, viewProfile }) {
     [error, setError] = useState(""),
     [more, setMore] = useState(false);
   const [reply, setReply] = useState(null);
+  const [modalId, setModalId] = useState(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const list = useRef(null);
@@ -601,8 +683,49 @@ function Timeline({ kind, user, revision, peer, choose, viewProfile }) {
       }}
     />
   );
+  async function toggleLike(item) {
+    try {
+      const res = await api("like/" + item.id, {});
+      if (typeof res?.likes === "number") {
+        setItems((prev) =>
+          prev
+            ? prev.map((row) =>
+                row.id === item.id
+                  ? { ...row, likes: res.likes, liked: res.liked }
+                  : row,
+              )
+            : prev,
+        );
+      } else {
+        await load();
+      }
+    } catch (e) {
+      setError(e.message);
+    }
+  }
+  function updateCommentCount(entryId, count) {
+    setItems((prev) =>
+      prev
+        ? prev.map((row) =>
+            row.id === entryId ? { ...row, comments: count } : row,
+          )
+        : prev,
+    );
+  }
+  const activeModalItem =
+    modalId !== null ? items?.find((x) => x.id === modalId) || null : null;
   return (
     <div className={"timeline " + kind}>
+      {activeModalItem && (
+        <MediaModal
+          item={activeModalItem}
+          revision={revision}
+          onClose={() => setModalId(null)}
+          onLike={toggleLike}
+          onCommentCount={updateCommentCount}
+          viewProfile={viewProfile}
+        />
+      )}
       {chat && (
         <div className="chat-search">
           <Search />
@@ -685,26 +808,8 @@ function Timeline({ kind, user, revision, peer, choose, viewProfile }) {
                 editItem,
                 deleteItem,
               }}
-              like={async () => {
-                try {
-                  const res = await api("like/" + item.id, {});
-                  if (typeof res?.likes === "number") {
-                    setItems((prev) =>
-                      prev
-                        ? prev.map((row) =>
-                            row.id === item.id
-                              ? { ...row, likes: res.likes, liked: res.liked }
-                              : row,
-                          )
-                        : prev,
-                    );
-                  } else {
-                    await load();
-                  }
-                } catch (e) {
-                  setError(e.message);
-                }
-              }}
+              openModal={(target) => setModalId(target.id)}
+              like={() => toggleLike(item)}
             />
           ))
         )}
